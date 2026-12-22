@@ -210,24 +210,32 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   framed(S1, artGrey, 1.2, 0.9, -1.90, 1.65, -5.22, 0);
   S1.box(0.42, 0.42, 0.42, P.potWhite, -0.60, 0, -4.80); S1.cyl(0.02, 0.025, 1.0, P.walnut, -0.60, 0.42, -4.80, 6);
   for (const [dx, dy, dz, s] of [[0, 1.45, 0, 0.3], [0.2, 1.1, 0.08, 0.24], [-0.18, 1.2, -0.1, 0.26], [0.05, 0.85, 0.18, 0.2], [-0.12, 1.65, 0.1, 0.2]]) S1.sph(s, (dx > 0) ? P.leaf2 : P.leaf, -0.60 + dx, dy, -4.80 + dz, 0.8, 9, 7);
-  // Corten fireplace monolith (with firebox, hearth ledge + ceramic cat) lives in the GLB at X -5.48..-5.18, Z -3.15..-2.05 — NO TV on it.
-  // single wall-mounted OLED TV on the smooth cream West wall NEXT TO (South of) the fireplace: X -5.41, Z -4.00, Y 1.42, facing +X
+  // Corten chimney breast (GLB: X -5.50..-5.12, Z -4.35..-3.15, tiled, flush glass-front insert) — NO TV on it.
+  // LEFT (+Z / North) of the chimney breast: wall-mounted OLED TV centred X -5.39, Y 1.32, Z -2.35, facing +X (1.28 x 0.74 m)
   const tvMat = std({ color: 0x050506, roughness: 0.18, metalness: 0.2, emissive: 0xffffff, emissiveMap: screenTex, emissiveIntensity: 0 });
   const tv = new THREE.Group(); tv.name = 'OLED_TV';
-  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.80, 1.36), P.black); tvBody.position.set(-5.40, 1.42, -4.00);
-  const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(1.30, 0.73), tvMat); tvScr.rotation.y = PI / 2; tvScr.position.set(-5.378, 1.42, -4.00);
+  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.74, 1.28), P.black); tvBody.position.set(-5.39, 1.32, -2.35);
+  const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.68), tvMat); tvScr.rotation.y = PI / 2; tvScr.position.set(-5.368, 1.32, -2.35);
   tv.add(tvBody, tvScr); F1.add(tv);
-  const tvGlow = glow(F1, -4.7, 1.42, -4.00, 3.0, 0x7aa7ff, 0.5);
+  const tvGlow = glow(F1, -4.7, 1.32, -2.35, 3.0, 0x7aa7ff, 0.5);
   fx.tv = { group: tv, mat: tvMat, setOn(on) { tvMat.emissiveIntensity = on ? 1.35 : 0; tvMat.color.setHex(on ? 0x000000 : 0x050506); tvGlow.level = on ? 1 : 0; } };
   fx.tv.setOn(false);
-  // floating white/beige low TV console under the TV (X -5.25, Z -4.05, Y 0.36..0.60)
-  S1.box(0.36, 0.24, 1.60, P.cream, -5.25, 0.36, -4.05); S1.box(0.012, 0.16, 1.50, P.charcoal, -5.068, 0.40, -4.05);
-  // black digital piano straddling the console on the West wall below the TV (X -5.15, Z -4.00): end panels, key bed, keys + bench
-  for (const ez of [-4.91, -3.19]) S1.box(0.30, 0.76, 0.06, P.black, -5.15, 0, ez);
-  S1.box(0.30, 0.07, 1.76, P.black, -5.15, 0.72, -4.05); S1.box(0.14, 0.03, 1.40, P.keys, -4.96, 0.79, -4.05); S1.box(0.05, 0.02, 1.40, P.black, -4.93, 0.82, -4.05);
-  S1.box(0.34, 0.46, 0.85, P.black, -4.52, 0, -4.05); S1.box(0.30, 0.05, 0.80, P.charcoal, -4.52, 0.46, -4.05);
-  // warm ember glow inside the Corten firebox (X -5.18, Z -2.60, Y 0.85)
-  const emberGlow = glow(F1, -5.18, 0.85, -2.60, 1.2, 0xff6a20, 0.7); emberGlow.level = 0.6;
+  // floating low TV console directly underneath (X -5.24, Z -2.35, 1.40 m along Z, 0.36 m deep, Y 0.24..0.54): white carcass + light grey stone-textured front
+  P.stoneGrey = std({ map: weaveTex('#c9c8c4', '#a9a8a4'), roughness: 0.8 });
+  P.planterGrey = std({ color: 0xbdbdbb, roughness: 0.6 });
+  S1.box(0.36, 0.30, 1.40, P.white, -5.24, 0.24, -2.35); S1.box(0.012, 0.24, 1.30, P.stoneGrey, -5.056, 0.27, -2.35);
+  // long sleek black soundbar on top (X -5.20, Z -2.35, 1.20 x 0.065 x 0.11 m)
+  S1.box(0.11, 0.065, 1.20, P.black, -5.20, 0.54, -2.35);
+  // RIGHT (-Z / South) of the chimney breast: two tall light-grey tapered square planters with upright snake plants
+  for (const pz of [-4.54, -4.86]) {
+    for (let k = 0; k < 3; k++) { const w = 0.22 + k * 0.03; S1.box(w, 0.18, w, P.planterGrey, -5.20, k * 0.18, pz); }
+    for (let k = 0; k < 8; k++) { const a = k * 0.785, rr = 0.045 + (k % 3) * 0.015; S1.cone(0.032, 0.62 + (k * 37 % 5) * 0.09, P.leaf2, -5.20 + Math.cos(a) * rr, 0.54, pz + Math.sin(a) * rr, 5); }
+  }
+  // white auto-empty robot-vacuum dock (tall rounded-top base station, Y 0..0.44) + ramp mat on the floor
+  S1.box(0.34, 0.38, 0.20, P.white, -5.22, 0, -5.11); S1.cyl(0.10, 0.10, 0.06, P.white, -5.22, 0.38, -5.11, 20).scale.set(1.7, 1, 1);
+  S1.box(0.46, 0.012, 0.36, P.white, -4.93, 0, -5.03);
+  // warm ember glow inside the Corten firebox (flush insert X -5.12, Z -3.75, Y 0.75)
+  const emberGlow = glow(F1, -5.08, 0.75, -3.75, 1.2, 0xff6a20, 0.7); emberGlow.level = 0.6;
   // big black drum pendant over the lounge (r 0.38, Y 2.05)
   const livingEm = emissiveMat(0xffe2b0);
   drum(F1, livingEm, -2.40, 2.05, -3.40, 0.38, 0.42, 3.3);
@@ -306,49 +314,71 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
     S.box(alongX ? len * 0.62 : w - 0.04, 0.07, alongX ? w - 0.04 : len * 0.62, o.duvet, cx - dir[0] * len * 0.19, Y_2NP + 0.44, cz - dir[1] * len * 0.19);
     for (const sp of o.pillows) S.box(alongX ? 0.3 : 0.6, 0.12, alongX ? 0.6 : 0.3, P.white, cx + dir[0] * (len / 2 - 0.32) + (alongX ? 0 : sp), Y_2NP + 0.44, cz + dir[1] * (len / 2 - 0.32) + (alongX ? sp : 0));
   };
-  // king wooden bed, beige upholstered headboard against the EAST wall (head '+x'), centre X 4.55, Z -3.50
-  bed(S2, 4.55, -3.60, 1.60, 1.92, '+x', { hbH: 1.0, hb: P.beige, duvet: P.fabricCream, pillows: [-0.45, 0.45] });
+  // double OAK bed with oak headboard against the EAST wall (head '+x'), centre X 4.45, Z -3.45 — matches ref_20.jpg (RIGHT when looking South)
+  bed(S2, 4.45, -3.45, 1.60, 1.92, '+x', { hbH: 1.0, hb: P.oak, duvet: P.fabricCream, pillows: [-0.45, 0.45] });
   const phMats = []; const phGlows = [];
-  for (const nz of [-4.75, -2.25]) {                                                                              // 2 nightstands + lamps on either side of the bed
+  for (const nz of [-4.55, -2.35]) {                                                                              // 2 oak nightstands + lamps flanking the bed on East wall
     S2.box(0.44, 0.5, 0.5, P.oak, 5.22, Y_2NP, nz); S2.box(0.01, 0.16, 0.4, P.walnut, 4.995, Y_2NP + 0.28, nz);
     S2.cyl(0.05, 0.06, 0.02, P.brass, 5.22, Y_2NP + 0.5, nz, 10); S2.cyl(0.012, 0.012, 0.2, P.brass, 5.22, Y_2NP + 0.52, nz, 6);
     const em = emissiveMat(0xffe0b0); phMats.push(em); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.18, 16, 1, true), em); em.side = THREE.DoubleSide; sh.position.set(5.22, Y_2NP + 0.82, nz); F2.add(sh);
     phGlows.push(glow(F2, 5.22, Y_2NP + 0.82, nz, 0.85, 0xffc27a, 0.85), pool(F2, 5.0, Y_2NP + 0.03, nz, 1.2, 0xffb868, 0.4));
   }
   fixture('master', { emissive: phMats, glows: phGlows, peak: 1.6 });
-  S2.plane(2.4, 2.2, P.rug, 4.30, Y_2NP + 0.015, -3.55);
-  // full-height MIRRORED sliding wardrobe on the WEST wall (X 2.48..3.08, Z -4.85..-2.35), doors facing East
-  S2.box(0.60, 2.35, 2.50, P.oak, 2.78, Y_2NP, -3.60);
-  for (let i = 0; i < 2; i++) { const z = -4.225 + i * 1.25; S2.box(0.02, 2.25, 1.22, P.mirror, 3.09, Y_2NP + 0.05, z + (i % 2) * 0.0); S2.box(0.03, 2.27, 0.015, P.steel, 3.095, Y_2NP + 0.04, z - 0.61); }
-  S2.box(0.03, 0.03, 2.50, P.steel, 3.095, Y_2NP + 2.30, -3.60);
+  S2.plane(2.4, 2.2, P.rug, 4.15, Y_2NP + 0.015, -3.45);
+  // panoramic landscape painting above the headboard on the East wall
+  framed(S2, artLarge, 1.7, 0.62, 5.47, Y_2NP + 1.95, -3.45, -PI / 2);
+  // full-height FROSTED-GLASS sliding wardrobe on the WEST wall (X 2.52..3.12, Z -4.85..-2.25) — matches ref_20.jpg (LEFT when looking South) & ref_34.jpg
+  S2.box(0.60, 2.35, 2.60, P.oak, 2.82, Y_2NP, -3.55);
+  for (const zc of [-4.20, -2.90]) {
+    for (let j = 0; j < 3; j++) S2.box(0.018, 0.73, 1.26, P.frosted, 3.135, Y_2NP + 0.05 + j * 0.75, zc);
+    for (let j = 0; j < 4; j++) S2.box(0.03, 0.025, 1.30, P.steel, 3.14, Y_2NP + 0.04 + j * 0.75, zc);
+    for (const dz of [-0.64, 0.64]) S2.box(0.03, 2.27, 0.025, P.steel, 3.14, Y_2NP + 0.04, zc + dz);
+  }
+  // potted ficus near the SW corner (left of balcony door in ref_20.jpg)
+  potPlant(S2, 3.30, Y_2NP, -4.95, { r: 0.20, ph: 0.42, scale: 1.25 });
+  // 2NP stair landing (ref_37): braided-trunk Ficus benjamina in a tall white tapered pot beside the glass stair railing
+  S2.cyl(0.19, 0.12, 0.62, P.potWhite, 2.85, Y_2NP, 0.55, 20);
+  for (const [bx_, bz_] of [[-0.02, 0], [0.02, 0.015], [0, -0.02]]) S2.cyl(0.018, 0.024, 1.15, P.walnut, 2.85 + bx_, Y_2NP + 0.62, 0.55 + bz_, 6);
+  for (const [dx, dy, dz, r_] of [[0, 1.95, 0, 0.36], [0.2, 1.65, 0.08, 0.26], [-0.2, 1.7, -0.1, 0.28], [0.05, 1.45, 0.2, 0.2], [-0.1, 2.2, 0.1, 0.22]]) S2.sph(r_, (dx > 0) ? P.leaf2 : P.leaf, 2.85 + dx, Y_2NP + dy, 0.55 + dz, 0.9, 9, 7);
 
-  // ---------------------------------------------------------------- 2NP · BATHROOM (X 3.76..5.51, Z -1.79..1.54) — re-mapped from ref_23 / ref_24 / ref_29
-  const BX = 5.51;
-  // SE/East wall: wide floating warm-wood vanity + white vessel basin + huge backlit mirror + tall open wooden shelf niche
-  S2.box(0.36, 0.52, 0.96, P.walnut, 5.33, Y_2NP + 0.32, -0.90); S2.box(0.38, 0.03, 0.98, P.counter, 5.33, Y_2NP + 0.84, -0.90);
-  S2.cyl(0.20, 0.16, 0.12, P.ceramic, 5.30, Y_2NP + 0.87, -0.68, 28); S2.cyl(0.012, 0.012, 0.26, P.steel, 5.46, Y_2NP + 0.87, -0.68, 8); S2.box(0.10, 0.014, 0.014, P.steel, 5.41, Y_2NP + 1.12, -0.68);
-  S2.box(0.02, 1.15, 1.0, P.mirror, 5.48, Y_2NP + 1.05, -0.90);
-  const mirrorMat = emissiveMat(0xfff4e0); { const m = new THREE.Mesh(new THREE.BoxGeometry(0.012, 1.30, 1.16), mirrorMat); m.position.set(5.503, Y_2NP + 1.62, -0.90); F2.add(m); }
-  for (const sz of [-1.755, -1.425]) S2.box(0.32, 2.2, 0.025, P.walnut, 5.34, Y_2NP, sz);
-  for (let i = 0; i < 5; i++) S2.box(0.30, 0.03, 0.30, P.oak, 5.34, Y_2NP + 0.35 + i * 0.42, -1.59);
-  S2.box(0.24, 0.10, 0.26, P.linen, 5.34, Y_2NP + 0.38, -1.59); S2.box(0.24, 0.10, 0.26, P.fabricTaupe, 5.34, Y_2NP + 1.22, -1.59);
-  fixture('bath', { emissive: [mirrorMat], glows: [glow(F2, 5.40, Y_2NP + 1.62, -0.90, 1.8, 0xfff0d8, 0.55), pool(F2, 4.4, Y_2NP + 0.03, -0.1, 1.6, 0xfff0d8, 0.35)], peak: 2.6, color: 0xfff4e0 });
-  // East wall centre: wall-hung white toilet + half-height dark-slate cistern ledge + chrome flush plate (X 5.05..5.51, Z -0.30..+0.25)
-  S2.box(0.20, 1.0, 0.55, P.slate, 5.41, Y_2NP, -0.025); S2.box(0.012, 0.14, 0.20, P.steel, 5.304, Y_2NP + 0.82, -0.025);
-  S2.box(0.34, 0.20, 0.34, P.ceramic, 5.14, Y_2NP + 0.38, -0.025); S2.box(0.33, 0.03, 0.32, P.ceramic, 5.14, Y_2NP + 0.58, -0.025);
-  // NE corner: walk-in dark-slate shower, frameless glass partition + chrome rain showerhead (X 4.65..5.51, Z 0.65..1.54)
-  S2.box(0.86, 2.0, 0.03, P.glass, 5.08, Y_2NP, 0.65); for (const cy of [0.15, 1.0, 1.85]) S2.box(0.05, 0.04, 0.05, P.steel, 4.70, Y_2NP + cy, 0.65);
-  S2.cyl(0.012, 0.012, 2.0, P.steel, 5.05, Y_2NP + 0.3, 1.52, 8); S2.box(0.02, 0.02, 0.44, P.steel, 5.05, Y_2NP + 2.30, 1.30); S2.cyl(0.15, 0.15, 0.02, P.steel, 5.05, Y_2NP + 2.27, 1.08, 28);
-  S2.box(0.10, 0.10, 0.02, P.steel, 4.85, Y_2NP + 1.10, 1.52);
-  // South wall: built-in white asymmetric curved corner bathtub tiled in dark slate (X 3.85..5.15, Z -1.75..-0.85)
-  S2.box(0.65, 0.55, 0.90, P.slate, 4.625, Y_2NP, -1.30); S2.cyl(0.45, 0.45, 0.55, P.slate, 4.30, Y_2NP, -1.30, 28);
-  S2.box(0.65, 0.07, 0.90, P.ceramic, 4.625, Y_2NP + 0.55, -1.30); S2.cyl(0.45, 0.45, 0.07, P.ceramic, 4.30, Y_2NP + 0.55, -1.30, 28);
-  S2.box(0.55, 0.01, 0.72, P.tubInner, 4.65, Y_2NP + 0.62, -1.30); S2.cyl(0.35, 0.35, 0.01, P.tubInner, 4.30, Y_2NP + 0.62, -1.30, 24);
-  S2.cyl(0.012, 0.012, 0.18, P.steel, 4.40, Y_2NP + 0.62, -1.72, 8); S2.box(0.02, 0.02, 0.14, P.steel, 4.40, Y_2NP + 0.78, -1.66);
-  // North wall near the door: vertical chrome ladder heated towel radiator (X 3.90..4.40, Z 1.50, Y 2.15..3.25)
-  for (const rx of [3.92, 4.38]) S2.box(0.025, 1.10, 0.04, P.steel, rx, 2.15, 1.50);
-  for (let i = 0; i < 7; i++) S2.box(0.48, 0.018, 0.03, P.steel, 4.15, 2.22 + i * 0.15, 1.50);
-  S2.plane(0.8, 1.1, P.rugGrey, 4.2, Y_2NP + 0.012, -0.10);
+  // ---------------------------------------------------------------- 2NP · BATHROOM (X 3.76..5.51, Z -1.79..1.54) — ref_21 / ref_35 / ref_36 / ref_05 / ref_06
+  // looking EAST from the doorway: LEFT = -Z (South: shower + toilet), CENTRE = full-height window, RIGHT = +Z (North: vanity, then built-in tub)
+  const bb = (x0, x1, y0, y1, z0, z1, mat) => S2.box(x1 - x0, y1 - y0, z1 - z0, mat, (x0 + x1) / 2, y0, (z0 + z1) / 2);
+  // LEFT · curved white ladder towel radiator on the West wall, immediately left of the doorway
+  for (const rz of [-1.18, -0.58]) bb(3.80, 3.84, 1.75, 3.05, rz - 0.0125, rz + 0.0125, P.white);
+  for (let i = 0; i < 18; i++) { const ry_ = 1.75 + i * (1.30 / 17), bulge = 0.03 * Math.sin(Math.PI * i / 17); bb(3.80 + bulge, 3.84 + bulge, ry_ - 0.009, ry_ + 0.009, -1.18, -0.58, P.white); }
+  // LEFT · glass corner shower (far SE corner): white tray 0.88 x 0.88, clear glass on the North + West faces, chrome hinges / handle, hand-shower bar on the South wall
+  bb(4.62, 5.50, 1.51, 1.58, -1.78, -0.90, P.ceramic);
+  bb(4.62, 5.50, 1.58, 3.52, -0.906, -0.894, P.glass); bb(4.614, 4.626, 1.58, 3.52, -1.78, -0.90, P.glass);
+  for (const hy of [1.80, 2.55, 3.30]) bb(4.60, 4.64, hy, hy + 0.06, -0.93, -0.87, P.steel);
+  bb(4.66, 4.68, 2.40, 3.00, -0.92, -0.88, P.steel);
+  S2.cyl(0.012, 0.012, 1.0, P.steel, 5.10, 2.05, -1.74, 8); bb(5.06, 5.14, 2.45, 2.55, -1.76, -1.70, P.steel); S2.cyl(0.07, 0.07, 0.02, P.steel, 5.10, 3.30, -1.60, 20);
+  // LEFT · wall-hung white toilet on the East wall next to the shower (X 5.22, Z -0.68, facing -X) + white dual-flush plate + chrome brush / paper holder
+  bb(5.36, 5.51, 1.50, 2.70, -0.86, -0.50, P.white); bb(5.345, 5.36, 2.40, 2.62, -0.77, -0.59, P.ceramic); bb(5.335, 5.345, 2.50, 2.54, -0.70, -0.66, P.steel);
+  bb(4.96, 5.38, 1.88, 2.26, -0.86, -0.50, P.ceramic); bb(5.00, 5.38, 2.26, 2.30, -0.84, -0.52, P.white);
+  S2.cyl(0.03, 0.035, 0.55, P.steel, 5.30, Y_2NP + 0.01, -0.46, 10); bb(5.26, 5.34, 2.06, 2.10, -0.50, -0.42, P.steel);
+  // CENTRE-LEFT · (Z -0.40..+0.30) open beige-tiled reveal to the full-height wood-framed window — nothing in front of it
+  // CENTRE-RIGHT · floating warm-wood vanity (X 5.26, Z 0.62) with SQUARE top-mount white basin + chrome faucet
+  bb(5.04, 5.48, 1.85, 2.30, 0.34, 0.90, P.walnut);
+  bb(5.03, 5.49, 2.30, 2.44, 0.33, 0.91, P.ceramic); bb(5.07, 5.45, 2.435, 2.445, 0.37, 0.87, P.tubInner);
+  S2.cyl(0.012, 0.012, 0.18, P.steel, 5.40, 2.44, 0.62, 8); bb(5.32, 5.41, 2.60, 2.63, 0.605, 0.635, P.steel);
+  // tall frameless mirror on the East wall (X 5.49, Z 0.36..0.92, Y 2.48..3.55) with backlight
+  bb(5.485, 5.495, 2.48, 3.55, 0.36, 0.92, P.mirror);
+  const mirrorMat = emissiveMat(0xfff4e0); bb(5.478, 5.485, 2.50, 3.53, 0.38, 0.90, mirrorMat);
+  // two warm-wood floating shelves running from the mirror to the North slate wall
+  for (const sy of [2.58, 2.95]) bb(5.27, 5.49, sy, sy + 0.035, 0.88, 1.51, P.oak);
+  // ceiling LED strip + 2 recessed spots in the vanity soffit
+  const bathLed = emissiveMat(0xfff0d8); bb(5.10, 5.20, 3.54, 3.57, 0.34, 0.90, bathLed);
+  const bathSpots = [0.45, 0.80].map((sz) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.015, 16), emissiveMat(0xfff0d8)); m.position.set(5.15, 3.565, sz); F2.add(m); return m.material; });
+  fixture('bath', { emissive: [mirrorMat, bathLed, ...bathSpots], glows: [glow(F2, 5.15, 3.45, 0.62, 1.8, 0xfff0d8, 0.55), pool(F2, 4.4, Y_2NP + 0.03, -0.1, 1.6, 0xfff0d8, 0.35)], peak: 2.6, color: 0xfff4e0 });
+  // RIGHT · STRAIGHT built-in white tub along the North wall (X 3.82..5.50, Z 0.76..1.52, Y 1.51..2.08) with dark slate tiled front apron
+  bb(3.82, 5.50, 1.51, 2.05, 0.78, 1.52, P.white); bb(3.82, 5.50, 1.51, 2.05, 0.74, 0.78, P.slate);
+  bb(3.82, 5.50, 2.05, 2.08, 0.76, 1.52, P.ceramic); bb(3.90, 5.42, 2.075, 2.085, 0.84, 1.44, P.tubInner);
+  bb(4.63, 4.67, 2.25, 2.31, 1.40, 1.49, P.steel); S2.cyl(0.012, 0.012, 0.7, P.steel, 4.95, 2.30, 1.49, 8); bb(4.93, 4.97, 2.95, 3.0, 1.46, 1.50, P.steel);
+  // RIGHT · chrome towel rail with white folded towels on the West wall right of the door
+  bb(3.80, 3.84, 2.62, 2.66, 0.55, 1.15, P.steel);
+  for (const tz of [0.62, 0.92]) bb(3.80, 3.86, 2.18, 2.64, tz, tz + 0.18, P.linen);
+  S2.plane(0.8, 1.1, P.rugGrey, 4.3, Y_2NP + 0.012, -0.05);
 
   // ---------------------------------------------------------------- 2NP · GREEN BEDROOM (X 0.13..2.72, Z 1.62..5.72)
   // bed tucked into the SW corner (X 0.90, Z 2.78, 1.40 x 2.05, head '-z' against the South wall)
@@ -422,17 +452,15 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const garMat = emissiveMat(0xf2f6ff);
   for (const gz of [0.0, 3.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.025, 1.6), garMat); p.position.set(2.85, -0.22, gz); GAR.add(p); }
   const pp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 2.4), garMat); pp.position.set(2.85, -0.22, -3.1); GAR.add(pp);
-  fixture('garage', { emissive: [garMat], glows: [glow(GAR, 2.85, -0.5, 0.0, 2.6, 0xe8f0ff, 0.6), glow(GAR, 2.85, -0.5, 3.2, 2.6, 0xe8f0ff, 0.6), pool(GAR, 2.85, Y_GAR + 0.02, 1.8, 3.6, 0xe8f0ff, 0.28), pool(GAR, 2.85, Y_GAR + 0.02, -3.1, 2.4, 0xe8f0ff, 0.22)], peak: 3, color: 0xf2f6ff });
+  fixture('garage', { emissive: [garMat], glows: [glow(GAR, 3.40, -0.5, 0.0, 2.6, 0xe8f0ff, 0.6), glow(GAR, 3.40, -0.5, 3.2, 2.6, 0xe8f0ff, 0.6), pool(GAR, 3.40, Y_GAR + 0.02, 1.8, 3.6, 0xe8f0ff, 0.28), pool(GAR, 3.40, Y_GAR + 0.02, -3.1, 2.4, 0xe8f0ff, 0.22)], peak: 3, color: 0xf2f6ff });
 
   // ---------------------------------------------------------------- EXTERIOR · west covered patio (Y -0.04): dining set, grill fire, strings, heat pump
   const SE = new Static(); const pa = SE; const PY = -0.04;
-  pa.box(1.7, 0.05, 0.95, P.teak, -7.05, PY + 0.72, -0.35); for (const sx of [-0.75, 0.75]) for (const sz of [-0.4, 0.4]) pa.box(0.07, 0.72, 0.07, P.teak, -7.05 + sx, PY, -0.35 + sz);
-  const pchair = (x, z, ry) => { const c = new Static(); c.box(0.5, 0.05, 0.5, P.teak, 0, 0.44, 0); for (const sx of [-0.22, 0.22]) for (const sz of [-0.22, 0.22]) c.box(0.04, 0.44, 0.04, P.black, sx, 0, sz); c.box(0.5, 0.5, 0.04, P.wicker, 0, 0.48, -0.23); c.g.position.set(x, PY, z); c.g.rotation.y = ry; pa.g.add(c.g); };
-  pchair(-7.65, -1.15, 0); pchair(-6.45, -1.15, 0); pchair(-7.65, 0.45, PI); pchair(-6.45, 0.45, PI); pchair(-5.95, -0.35, -PI / 2); pchair(-8.15, -0.35, PI / 2);
-  pa.box(1.0, 0.8, 0.7, P.stone, -8.0, PY, 2.0); pa.box(0.9, 0.04, 0.5, P.black, -8.0, PY + 0.8, 2.0);
+  // clean tiled deck (ref_12 / ref_13): no dining set — only a compact smart grill at the South end
+  pa.box(0.8, 0.8, 0.55, P.stone, -7.60, PY, -4.80); pa.box(0.72, 0.04, 0.42, P.black, -7.60, PY + 0.8, -4.80);
   S1.bake(F1, 'Static1NP'); S2.bake(F2, 'Static2NP'); SB.bake(BAL, 'StaticBalcony'); SG.bake(GAR, 'StaticGarage'); SE.bake(EXT, 'StaticExterior');
   F1.add(util.mergeModelByMaterial(drumLamps));
-  const fire = new THREE.Group(); fire.position.set(-8.0, PY + 0.84, 2.0); fire.name = 'GrillFire'; EXT.add(fire);
+  const fire = new THREE.Group(); fire.position.set(-7.60, PY + 0.84, -4.80); fire.name = 'GrillFire'; EXT.add(fire);
   const logMat = std({ color: 0x2a1a10, roughness: 1 });
   for (const [lx, lz, lr] of [[0, -0.12, 0.2], [0.02, 0.12, -0.25], [-0.05, 0, 1.4]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.55, 8), logMat); l.rotation.set(PI / 2, 0, lr); l.position.set(lx, 0.06, lz); fire.add(l); }
   const flames = [];
@@ -442,7 +470,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   emberGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
   const embers = new THREE.Points(emberGeo, new THREE.PointsMaterial({ map: glowTex, color: 0xff8a30, size: 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false }));
   embers.frustumCulled = false; embers.renderOrder = 9; fire.add(embers);
-  const fireGlow = glow(EXT, -8.0, 1.2, 2.0, 2.6, 0xff8a3c, 0.8);
+  const fireGlow = glow(EXT, -7.60, 1.2, -4.80, 2.6, 0xff8a3c, 0.8);
   fx.fire = { group: fire, on: false, level: 0, setOn(on) { this.on = on; fire.visible = on; fireGlow.level = on ? 1 : 0; } };
   fx.fire.setOn(false);
   // patio string light: NO wire arcs — a straight row of warm bulbs tucked under the white awning cassette lip (X -6.0, Y 2.04)
@@ -475,12 +503,11 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const vLedMat = emissiveMat(0x59e0ff); const vLed = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.006, 6, 28), vLedMat); vLed.rotation.x = PI / 2; vLed.position.y = 0.096;
   const vBump = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.03, 28, 1, true, -0.9, 1.8), P.charcoal); vBump.position.set(0, 0.04, 0); vBump.rotation.y = PI / 2;
   vac.add(vBody, vTop, vLid, vLed, vBump); F1.add(vac);
-  { // charging dock on the West wall base between the fireplace and the patio door
-    const dk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.2), P.white); dk.position.set(-5.34, 0.06, -1.83); F1.add(dk);
-    const dkLed = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.015, 0.1), P.apple); dkLed.position.set(-5.265, 0.1, -1.83); F1.add(dkLed);
+  { // charging contacts on the dock station front (see robot-vacuum dock above, X -5.22, Z -5.11)
+    const dkLed = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.015, 0.1), P.apple); dkLed.position.set(-5.045, 0.30, -5.11); F1.add(dkLed);
   }
-  const dock = { x: -5.02, z: -1.83 };
-  const obstacles = [[-3.0, -1.8, -3.9, -2.9], [-5.5, -4.8, -5.0, -2.1]]; // [x0,x1,z0,z1]: coffee table, piano/console + fireplace block
+  const dock = { x: -4.85, z: -5.00 };
+  const obstacles = [[-3.0, -1.8, -3.9, -2.9], [-5.5, -4.85, -5.3, -1.5]]; // [x0,x1,z0,z1]: coffee table, chimney breast + planters + TV console
   const bounds = { x0: -5.15, x1: -1.5, z0: -4.7, z1: -1.5 };
   const R = 0.2;
   const V = { on: false, x: dock.x, z: dock.z, yaw: 0, heading: 0.9, speed: 0, turn: 0, docked: true, cleaned: 0 };

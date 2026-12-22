@@ -17,10 +17,38 @@ export function lidarH(x, z) {
 }
 
 export const DRV = { x0: -1.95, x1: 6.60, flatZ: 7.0, endZ: 15.0 };
-/** Exact LiDAR ground height (matches the Terrain_Lidar_Mesh in the GLB, including the paver driveway corridor). */
+// West terrace footprint (ref_12 / ref_13) with 45-degree chamfered NW corner — mirrors build_family_home.py PATIO
+export const PATIO = [[-8.65, -5.35], [-5.55, -5.35], [-5.55, 2.20], [-7.65, 2.20], [-8.65, 1.20]];
+function polyInside(x, z, poly) {
+  let ins = false;
+  for (let i = 0, n = poly.length; i < n; i++) {
+    const [x1, z1] = poly[i], [x2, z2] = poly[(i + 1) % n];
+    if ((z1 > z) !== (z2 > z) && x < (x2 - x1) * (z - z1) / (z2 - z1) + x1) ins = !ins;
+  }
+  return ins;
+}
+function polyDist(x, z, poly) {
+  if (polyInside(x, z, poly)) return 0;
+  let best = 1e9;
+  for (let i = 0, n = poly.length; i < n; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % n];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - (ax + t * dx), z - (az + t * dz)));
+  }
+  return best;
+}
+/** Exact ground height (matches the Terrain_Lidar_Mesh in the GLB: LiDAR + paver driveway corridor + West terrace depression). */
 export function terrainY(x, z) {
-  const h = lidarH(x, z);
+  let h = lidarH(x, z);
   const wx = sm(DRV.x0 - 0.2, DRV.x0, x) * (1 - sm(DRV.x1, DRV.x1 + 0.4, x));
   const wz = sm(5.8, 5.95, z) * (1 - sm(DRV.flatZ, DRV.endZ, z));
-  return h + (-1.2 - h) * wx * wz;
+  h = h + (-1.2 - h) * wx * wz;
+  // terrace cut-out: lawn <= -0.40 within footprint + 1.0 m, blending back to the LiDAR slope over 2.5 m
+  if (x >= -13.5 && x <= -5.4 && z >= -9.5 && z <= 6.5) {
+    const d = polyDist(x, z, PATIO);
+    const wp = (1 - sm(1.0, 3.5, d)) * (1 - sm(-5.4, -4.9, x));
+    h = h + (Math.min(h, -0.40) - h) * wp;
+  }
+  return h;
 }
