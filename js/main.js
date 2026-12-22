@@ -9,6 +9,7 @@ import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { createCutaway, FLOOR_ALIAS } from './cutaway.js';
 import { buildFurnishing } from './furnishing.js';
 import { createDevices } from './devices.js';
+import { terrainY, LIDAR_RECT } from './terrain.js';
 
 // ------------------------------------------------------------------ error capture
 const errors = [];
@@ -224,9 +225,18 @@ const hn = (x, z) => 0.5 + 0.5 * (0.55 * Math.sin(x * 0.021 + 1.3) * Math.cos(z 
 const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 function hillH(x, z) {
   const r = Math.hypot(x, z);
-  const lawn = -1.3 + 2.95 * sm(-8, -17, z); // matches Terrain_Lawn_Base (-1.22) and the terraced hillside (+1.65 at Z=-16)
+  const lawn = -1.3 + 2.95 * sm(-8, -17, z);
   const rise = sm(28, 80, r) * (3.5 + 9 * hn(x, z)) + sm(90, 230, r) * (14 + 30 * hn(x + 40, z - 70));
-  return lawn + rise * (r > 24 ? 1 : 0) + (r > 24 ? 0 : 0);
+  return lawn + rise * (r > 24 ? 1 : 0);
+}
+// REAL ground: exact LiDAR height inside the measured 43 x 49 m grid (same function as the GLB terrain mesh), blended into the
+// rolling hills beyond it. Every tree / shrub / hedge is planted with groundY(x, z) — never at a flat Y.
+function groundY(x, z) {
+  const R = LIDAR_RECT;
+  const ex = Math.min(R.x1, Math.max(R.x0, x)), ez = Math.min(R.z1, Math.max(R.z0, z));
+  const d = Math.hypot(x - ex, z - ez);
+  const edge = terrainY(ex, ez);
+  return d <= 0 ? edge : edge + (hillH(x, z) - edge) * sm(0, 30, d);
 }
 function buildHills() {
   const A = 72, R = 20, r0 = 10, r1 = 240;
@@ -235,7 +245,9 @@ function buildHills() {
   for (let j = 0; j <= R; j++) {
     const r = r0 + (r1 - r0) * Math.pow(j / R, 1.6);
     for (let i = 0; i <= A; i++) {
-      const a = (i / A) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r, y = hillH(x, z);
+      const a = (i / A) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const inside = x > LIDAR_RECT.x0 && x < LIDAR_RECT.x1 && z > LIDAR_RECT.z0 && z < LIDAR_RECT.z1;
+      const y = groundY(x, z) - (inside ? 0.7 : 0);   // hidden 0.7 m below the real LiDAR terrain mesh (no z-fight, no void)
       pos.push(x, y, z);
       c.copy(dk).lerp(lo, hn(x * 1.7, z * 1.7)).lerp(hi, sm(2, 28, y) * 0.8);
       col.push(c.r, c.g, c.b);
@@ -278,11 +290,12 @@ function buildFoliage() {
     group.add(im);
   };
   const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -19 && x < 19 && z > -19 && z < 26)) return [x, z]; } };
-  place(spruce, 150, () => { const [x, z] = ring(22, 120); const s = 1.4 + rnd() * 2.2; return { x, y: hillH(x, z) - 0.15, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces');
-  place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: -1.3 + (z < -8 ? 2.9 * sm(-8, -17, z) : 0), z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
+  place(spruce, 150, () => { const [x, z] = ring(22, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces');
+  place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: groundY(x, z) - 0.1, z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
   // thuja hedges flanking the paver driveway (X -3.2..6.6, Z 5.95..15.5)
-  place(thuja, 24, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); return { x: side ? 7.0 : -3.65, y: -1.2, z: 8.0 + k * 0.58, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
-  place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -12 + rnd() * 4; z = 7 + rnd() * 9; } else if (f === 1) { x = 9 + rnd() * 5; z = 0 + rnd() * 14; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: hillH(x, z) - 0.2, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
+  place(thuja, 24, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); const hx = side ? 7.0 : -3.65, hz = 8.0 + k * 0.58;
+    return { x: hx, y: groundY(hx, hz) - 0.05, z: hz, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
+  place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -12 + rnd() * 4; z = 7 + rnd() * 9; } else if (f === 1) { x = 9 + rnd() * 5; z = 0 + rnd() * 14; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
   return group;
 }
 // seamless yard: sub-ground plane (no sky/void ever shows through), embankments over the lawn steps, stone curbs
@@ -290,9 +303,7 @@ function buildYardExtras() {
   const g = new THREE.Group(); g.name = 'YardExtras';
     const sub = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f5a22, roughness: 1 }));
   sub.position.y = -1.32; sub.name = 'SubGround'; g.add(sub);
-  // stone curbs along both driveway edges (Driveway_Pavers: X -3.2..6.6, Z 5.95..15.5, top Y -1.16)
-  const stone = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.95 });
-  for (const x of [-3.28, 6.68]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 9.55), stone); c.position.set(x, -1.12, 10.72); c.name = 'DrivewayCurb'; c.receiveShadow = true; g.add(c); }
+  // driveway retaining wall + edge curb are real GLB geometry (Driveway_RetainWall_* / Driveway_Curb_*) draped on the LiDAR slope
   return g;
 }
 scene.add(buildHills(), buildYardExtras(), buildFoliage());
@@ -340,8 +351,8 @@ function markShadows() { shadowDirty = true; }
 const ROOMS = {
   exterior: { floor: 'ext', pos: [12.5, 9.5, 16.5], tgt: [0.5, 1.8, 1.0] },
   balcony: { floor: 'ext', pos: [3.2, 4.8, 13.8], tgt: [2.6, 2.2, 6.4], light: [1.8, 3.2, 6.9] },
-  living: { floor: '1NP', pos: [2.6, 6.4, 3.4], tgt: [-2.8, 0.6, -3.0], light: [-2.6, 2.3, -3.3] },
-  kitchen: { floor: '1NP', pos: [1.2, 6.0, 9.4], tgt: [-4.1, 0.7, 2.6], light: [-4.1, 2.2, 2.4] },
+  living: { floor: '1NP', pos: [2.6, 6.4, 3.4], tgt: [-3.2, 0.6, -3.4], light: [-2.4, 2.3, -3.4] },
+  kitchen: { floor: '1NP', pos: [1.2, 6.0, 9.4], tgt: [-4.4, 0.8, 4.2], light: [-4.3, 2.2, 3.4] },
   mezzanine: { floor: '2NP', pos: [-3.4, 6.6, 0.6], tgt: [1.2, 2.0, -3.1], light: [1.2, 3.3, -3.1] },
   master: { floor: '2NP', pos: [0.6, 7.4, 3.4], tgt: [4.1, 1.9, -3.5], light: [4.1, 3.3, -3.6] },
   bath: { floor: '2NP', pos: [0.8, 7.0, 5.2], tgt: [4.7, 1.9, -0.1], light: [4.7, 3.3, -0.1] },
@@ -361,7 +372,7 @@ controls.addEventListener('start', () => { fly = null; });
 
 const app = { currentRoom: 'exterior' };
 const ctx = {
-  THREE, scene, camera, renderer, controls, canvas, ROOMS, sun, roomLight, fireLight, accentLight, MAX_ANISO, ANISO, stats,
+  THREE, scene, camera, renderer, controls, canvas, ROOMS, groundY, sun, roomLight, fireLight, accentLight, MAX_ANISO, ANISO, stats,
   util: { loadModel, makeCanvasTexture, sanitizeTextures, sanitizeTexture, pruneMicroMeshes, mergeModelByMaterial, liteMaterial, normalizeForMerge, mergeGeometries },
   markShadows, setEnvironment, flyTo, app, $, pushErr,
 };

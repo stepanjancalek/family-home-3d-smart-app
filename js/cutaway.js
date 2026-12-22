@@ -119,7 +119,7 @@ export function createCutaway(ctx, gltfScene) {
   const sideOf = (n) => (/North/.test(n) ? 'front' : /South/.test(n) ? 'back' : /East/.test(n) ? 'east' : 'west');
 
   // Name-prefix classification. NEVER lowered: Concrete_Column_*, Float_Oak_Tread_*, Stair_* (except the two stairwell walls,
-  // which are trimmed as one 'spine' pivot), Corten_TV_Monolith, Kitchen_*, Wall_1NP_Mezz_Parapet -> all land in `fixed`.
+  // which are trimmed as one 'spine' pivot), Corten_Fireplace_Monolith (+ firebox / hearth / cat), Kitchen_*, Wall_1NP_Mezz_Parapet -> all land in `fixed`.
   const classify = (m) => {
     const n = m.name;
     if (/^(Roof_|Gable_|Ceiling_2NP_|Ceiling_1NP_)/.test(n)) return B.roof.push(m);
@@ -135,7 +135,7 @@ export function createCutaway(ctx, gltfScene) {
     if (/^Stair_Wall_/.test(n)) return B.spine.push(m);
     if (/^Wall_2NP_West_Green/.test(n)) return B.f2.part.push(m);
     if (/^Wall_2NP_/.test(n)) return B.f2.sides[sideOf(n.replace(/^Wall_2NP_/, ''))].push(m);
-    if (/^(Part_2NP_|Master_Ochre_Wall|Mezz_Red_Accent|GreenRoom_Accent|Bath_Tile_Wall)/.test(n)) return B.f2.part.push(m);
+    if (/^(Part_2NP_|Master_Ochre_Wall|Study_Ochre|Mezz_Red_Accent|GreenRoom_Accent|Bath_Tile_Wall)/.test(n)) return B.f2.part.push(m);
     if (/^Mezz_South_Win|^Master_South_Door/.test(n)) return B.f2.sides.back.push(m);
     if (/^Bath_East_Win/.test(n)) return B.f2.sides.east.push(m);
     if (/^(Floor_2NP_|Mezz_|Master_|Bath_|GreenRoom_)/.test(n)) return B.f2.fixed.push(m);

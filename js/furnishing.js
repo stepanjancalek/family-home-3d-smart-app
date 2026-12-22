@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const PI = Math.PI;
+const mid = (r) => [(r[0] + r[1]) / 2, (r[2] + r[3]) / 2, r[1] - r[0], r[3] - r[2]]; // rect -> [cx, cz, w(x), d(z)]
 const Y_2NP = 1.50;
 
 export async function buildFurnishing(ctx, onProgress = () => {}) {
@@ -130,6 +131,13 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   P.apple = std({ color: 0x8dc63f, roughness: 0.2 });
   P.brown = std({ color: 0x3a2314, roughness: 0.45 });
   P.glass = std({ color: 0xcfe3e6, roughness: 0.05, transparent: true, opacity: 0.28, depthWrite: false });
+  P.honey = std({ map: woodTex('#c8914f', '#8a5a22', 51), roughness: 0.42 });               // honey oiled oak / teak
+  P.slate = std({ color: 0x2b2d30, roughness: 0.55 });                                        // dark charcoal slate tile
+  P.slateGrey = std({ color: 0x3b3d40, roughness: 0.6 });                                     // dark-grey coffee-table drum
+  P.placematA = std({ map: weaveTex('#4a4743', '#8a847a'), roughness: 1 });                   // round woven charcoal placemats
+  P.placematB = std({ map: weaveTex('#cdbd9f', '#8a7a5c'), roughness: 1 });                   // round woven beige placemats
+  P.redLounge = std({ color: 0xb3141b, roughness: 0.34 });                                    // glossy red upholstery of the VÁŽKA chaise
+  P.tubInner = std({ color: 0xe2e2df, roughness: 0.2 });
 
   const forestTex = util.makeCanvasTexture(cv(256, 340, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c9dcc0'); gr.addColorStop(1, '#4f7a46'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -161,10 +169,10 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
     S.cyl(0.015, 0.02, 0.4 * scale, P.walnut, x, y + ph, z, 6);
   };
   const bamboo = (S, cx, cz, y0, y1) => {
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 26; i++) {
       const a = i * 2.4, rr = 0.03 + (i % 5) * 0.035, x = cx + Math.cos(a) * rr * 1.1, z = cz + Math.sin(a) * rr * 1.3, h = y1 - y0 - (i % 4) * 0.18;
       const c = S.cyl(0.011, 0.014, h, P.cane, x, y0, z, 5); c.rotation.set(Math.sin(a) * 0.03, 0, -Math.cos(a) * 0.03);
-      for (let k = 0; k < 3; k++) { const ly = y0 + h * (0.55 + k * 0.17); S.sph(0.17 + (i % 3) * 0.03, (i + k) % 2 ? P.leaf2 : P.leaf, x + Math.cos(a) * 0.1, ly, z + Math.sin(a) * 0.1, 0.5, 6, 5); }
+      for (let k = 0; k < 3; k++) { const ly = y0 + h * (0.5 + k * 0.16); S.sph(0.2 + (i % 3) * 0.03, (i + k) % 2 ? P.leaf2 : P.leaf, x + Math.cos(a) * 0.1, ly, z + Math.sin(a) * 0.1, 0.5, 6, 5); }
     }
   };
   // black drum pendant: shell + cord merged into `grp`, glowing underside returned as its own mesh
@@ -179,152 +187,199 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   };
 
   // ---------------------------------------------------------------- 1NP · CONCRETE COLUMN SPINE
-  for (const y of [1.90, 2.25, 2.60]) S1.box(0.12, 0.12, 0.04, P.white, -2.32, y - 0.06, -1.46);
-  for (const pz of [-0.42, 0.66]) { S1.box(0.42, 0.98, 0.56, P.potWhite, -2.32, 0, pz); S1.box(0.38, 0.02, 0.52, P.brown, -2.32, 0.96, pz); bamboo(S1, -2.32, pz, 0.55, 3.45); }
-  potPlant(S1, -2.85, 0, -1.25, { r: 0.22, ph: 0.45, scale: 1.1 });
+  // 3 crisp white vertical cube sconces on the SOUTH face of the south column (Y 1.45 / 1.85 / 2.25) with a subtle warm up/down glow
+  const sconceGlows = [];
+  for (const y of [1.45, 1.85, 2.25]) { S1.box(0.12, 0.12, 0.04, P.white, -2.32, y - 0.06, -1.46); sconceGlows.push(glow(F1, -2.32, y, -1.52, 0.5, 0xffc27a, 0.45)); }
+  // two white rectangular planters between the columns with LUSH tall (2.8 m) multi-stem bamboo
+  for (const pz of [-0.48, 0.86]) { S1.box(0.47, 0.62, 0.90, P.potWhite, -2.32, 0, pz); S1.box(0.43, 0.02, 0.86, P.brown, -2.32, 0.60, pz); bamboo(S1, -2.32, pz, 0.62, 3.42); }
+  // tall potted ficus in a white round pot in front of the South concrete column
+  potPlant(S1, -2.32, 0, -1.78, { r: 0.24, ph: 0.48, scale: 1.55 });
 
   // ---------------------------------------------------------------- 1NP · LIVING ROOM
   S1.plane(2.4, 2.6, P.rug, -2.5, 0.008, -3.4);
-  // black leather L-sofa: main run on the south wall (X -2.9..-0.5), chaise along the stairs (X -0.85)
+  // black leather L-sectional: main run on the south wall (X -2.9..-0.5), chaise extending North along the floating stairs (X -0.85)
   const sofaRun = (cx, cz, lenX, lenZ) => { S1.box(lenX, 0.2, lenZ, P.leather, cx, 0.08, cz); S1.box(lenX - 0.04, 0.16, lenZ - 0.04, P.leather, cx, 0.28, cz); };
   sofaRun(-1.7, -4.75, 2.4, 0.9); S1.box(2.4, 0.5, 0.2, P.leather, -1.7, 0.28, -5.15); S1.box(0.18, 0.28, 0.9, P.leather, -2.81, 0.28, -4.75);
   sofaRun(-1.12, -3.35, 0.88, 1.95); S1.box(0.18, 0.48, 1.95, P.leather, -0.76, 0.28, -3.35);
+  for (const hx of [-2.3, -1.7, -1.1]) S1.box(0.38, 0.16, 0.10, P.leather, hx, 0.78, -5.12);          // adjustable headrests
   for (const [x, z, m, r] of [[-2.35, -4.95, P.pillowGreen, 0.2], [-1.35, -4.95, P.pillowGrey, -0.2], [-0.95, -2.75, P.pillowGreen, 0.1]]) S1.box(0.40, 0.38, 0.12, m, x, 0.46, z, r);
-  // round two-tone coffee table
-  S1.cyl(0.5, 0.5, 0.045, P.white, -2.55, 0.335, -3.55, 40); S1.cyl(0.38, 0.38, 0.335, P.black, -2.55, 0, -3.55, 32);
-  S1.box(0.28, 0.04, 0.2, P.charcoal, -2.45, 0.38, -3.6, 0.3);
-  // abstract painting on the south wall, fiddle-leaf fig under the floating oak stairs
-  framed(S1, artGrey, 1.2, 0.9, -2.25, 1.48, -5.30, 0);
-  S1.box(0.42, 0.42, 0.42, P.potWhite, -0.45, 0, -4.85); S1.cyl(0.02, 0.025, 1.0, P.walnut, -0.45, 0.42, -4.85, 6);
-  for (const [dx, dy, dz, s] of [[0, 1.45, 0, 0.3], [0.2, 1.1, 0.08, 0.24], [-0.18, 1.2, -0.1, 0.26], [0.05, 0.85, 0.18, 0.2], [-0.12, 1.65, 0.1, 0.2]]) S1.sph(s, (dx > 0) ? P.leaf2 : P.leaf, -0.45 + dx, dy, -4.85 + dz, 0.8, 9, 7);
-  // Corten monolith + OLED TV + black digital piano beneath
-  S1.box(0.1, 2.6, 1.9, P.corten, -5.30, 0, -2.58);
+  // exact round 2-tone coffee table: white top (r 0.48) on a dark-grey drum base, total height 0.36 m
+  S1.cyl(0.48, 0.48, 0.05, P.white, -2.40, 0.31, -3.40, 44); S1.cyl(0.34, 0.34, 0.31, P.slateGrey, -2.40, 0, -3.40, 36);
+  S1.box(0.28, 0.04, 0.2, P.charcoal, -2.30, 0.36, -3.45, 0.3);
+  // horizontal grey abstract painting on the South wall above the sofa (wall face Z = -5.22), fiddle-leaf fig in the SE corner by the stairs
+  framed(S1, artGrey, 1.2, 0.9, -1.90, 1.65, -5.22, 0);
+  S1.box(0.42, 0.42, 0.42, P.potWhite, -0.60, 0, -4.80); S1.cyl(0.02, 0.025, 1.0, P.walnut, -0.60, 0.42, -4.80, 6);
+  for (const [dx, dy, dz, s] of [[0, 1.45, 0, 0.3], [0.2, 1.1, 0.08, 0.24], [-0.18, 1.2, -0.1, 0.26], [0.05, 0.85, 0.18, 0.2], [-0.12, 1.65, 0.1, 0.2]]) S1.sph(s, (dx > 0) ? P.leaf2 : P.leaf, -0.60 + dx, dy, -4.80 + dz, 0.8, 9, 7);
+  // Corten fireplace monolith (with firebox, hearth ledge + ceramic cat) lives in the GLB at X -5.48..-5.18, Z -3.15..-2.05 — NO TV on it.
+  // single wall-mounted OLED TV on the smooth cream West wall NEXT TO (South of) the fireplace: X -5.41, Z -4.00, Y 1.42, facing +X
   const tvMat = std({ color: 0x050506, roughness: 0.18, metalness: 0.2, emissive: 0xffffff, emissiveMap: screenTex, emissiveIntensity: 0 });
   const tv = new THREE.Group(); tv.name = 'OLED_TV';
-  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.83, 1.46), P.black); tvBody.position.set(-5.23, 1.42, -2.58);
-  const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.77), tvMat); tvScr.rotation.y = PI / 2; tvScr.position.set(-5.208, 1.42, -2.58);
+  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.80, 1.36), P.black); tvBody.position.set(-5.40, 1.42, -4.00);
+  const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(1.30, 0.73), tvMat); tvScr.rotation.y = PI / 2; tvScr.position.set(-5.378, 1.42, -4.00);
   tv.add(tvBody, tvScr); F1.add(tv);
-  const tvGlow = glow(F1, -4.7, 1.42, -2.58, 3.0, 0x7aa7ff, 0.5);
+  const tvGlow = glow(F1, -4.7, 1.42, -4.00, 3.0, 0x7aa7ff, 0.5);
   fx.tv = { group: tv, mat: tvMat, setOn(on) { tvMat.emissiveIntensity = on ? 1.35 : 0; tvMat.color.setHex(on ? 0x000000 : 0x050506); tvGlow.level = on ? 1 : 0; } };
   fx.tv.setOn(false);
-  S1.box(0.34, 0.74, 1.4, P.black, -4.95, 0, -2.58); S1.box(0.2, 0.04, 1.34, P.keys, -4.74, 0.74, -2.58); S1.box(0.08, 0.12, 1.34, P.black, -4.86, 0.78, -2.58);
-  S1.box(0.36, 0.46, 0.8, P.black, -4.2, 0, -2.58);
-  // big black drum pendant over the lounge
+  // floating white/beige low TV console under the TV (X -5.25, Z -4.05, Y 0.36..0.60)
+  S1.box(0.36, 0.24, 1.60, P.cream, -5.25, 0.36, -4.05); S1.box(0.012, 0.16, 1.50, P.charcoal, -5.068, 0.40, -4.05);
+  // black digital piano straddling the console on the West wall below the TV (X -5.15, Z -4.00): end panels, key bed, keys + bench
+  for (const ez of [-4.91, -3.19]) S1.box(0.30, 0.76, 0.06, P.black, -5.15, 0, ez);
+  S1.box(0.30, 0.07, 1.76, P.black, -5.15, 0.72, -4.05); S1.box(0.14, 0.03, 1.40, P.keys, -4.96, 0.79, -4.05); S1.box(0.05, 0.02, 1.40, P.black, -4.93, 0.82, -4.05);
+  S1.box(0.34, 0.46, 0.85, P.black, -4.52, 0, -4.05); S1.box(0.30, 0.05, 0.80, P.charcoal, -4.52, 0.46, -4.05);
+  // warm ember glow inside the Corten firebox (X -5.18, Z -2.60, Y 0.85)
+  const emberGlow = glow(F1, -5.18, 0.85, -2.60, 1.2, 0xff6a20, 0.7); emberGlow.level = 0.6;
+  // big black drum pendant over the lounge (r 0.38, Y 2.05)
   const livingEm = emissiveMat(0xffe2b0);
-  drum(F1, livingEm, -2.55, 2.15, -3.4, 0.38, 0.42, 3.3);
-  // entry L-shaped linear ceiling light
+  drum(F1, livingEm, -2.40, 2.05, -3.40, 0.38, 0.42, 3.3);
+  // entry L-shaped linear ceiling light, aligned to the vestibule centre (Y 2.37)
   const entryEm = emissiveMat(0xfff0d8);
-  for (const [w, d, x, z] of [[0.08, 1.6, -1.0, 4.3], [1.2, 0.08, -1.56, 5.06]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), entryEm); m.position.set(x, 2.34, z); F1.add(m); }
-  fixture('living', { emissive: [livingEm, entryEm], glows: [glow(F1, -2.55, 1.9, -3.4, 1.6, 0xffc27a, 0.9), pool(F1, -2.55, 0.03, -3.4, 2.4, 0xffb868, 0.5), glow(F1, -1.0, 2.3, 4.3, 1.2, 0xfff0d8, 0.45)], peak: 2.4 });
+  for (const [w, d, x, z] of [[0.08, 1.5, -0.93, 4.20], [0.70, 0.08, -1.28, 4.99]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), entryEm); m.position.set(x, 2.355, z); F1.add(m); }
+  // horizontal linear sconce above the forest painting on the cream hall wall
+  const sconceEm = emissiveMat(0xffe2b0); { const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.07), sconceEm); m.position.set(-2.30, 2.03, 2.845); F1.add(m); }
+  fixture('living', { emissive: [livingEm, entryEm, sconceEm], glows: [glow(F1, -2.40, 1.9, -3.40, 1.6, 0xffc27a, 0.9), pool(F1, -2.40, 0.03, -3.40, 2.4, 0xffb868, 0.5), glow(F1, -0.93, 2.3, 4.2, 1.2, 0xfff0d8, 0.45), glow(F1, -2.30, 2.0, 2.78, 0.9, 0xffd9a0, 0.4)], peak: 2.4 });
 
-  // ---------------------------------------------------------------- 1NP · DINING (oak table 0.95 x 1.85 along Z, 6 chairs, 2 drum pendants)
-  S1.box(0.95, 0.05, 1.85, P.oak, -4.05, 0.72, 0.35);
-  for (const sx of [-0.4, 0.4]) for (const sz of [-0.85, 0.85]) S1.box(0.07, 0.72, 0.07, P.oak, -4.05 + sx, 0, 0.35 + sz);
-  chair(S1, -4.78, 0, -0.05, rotFace['+x'], P.white); chair(S1, -4.78, 0, 0.75, rotFace['+x'], P.black);
-  chair(S1, -3.32, 0, -0.05, rotFace['-x'], P.black); chair(S1, -3.32, 0, 0.75, rotFace['-x'], P.white);
-  chair(S1, -4.05, 0, -0.85, rotFace['+z'], P.white); chair(S1, -4.05, 0, 1.55, rotFace['-z'], P.black);
+  // ---------------------------------------------------------------- 1NP · DINING (honey oiled oak table, 5 modern chairs, 2 black drum pendants)
+  S1.box(0.95, 0.05, 1.90, P.honey, -4.02, 0.72, 0.20);
+  for (const sx of [-0.4, 0.4]) for (const sz of [-0.85, 0.85]) S1.box(0.07, 0.72, 0.07, P.honey, -4.02 + sx, 0, 0.20 + sz);
+  for (const sx of [-0.43, 0.43]) S1.box(0.012, 0.003, 1.78, P.walnut, -4.02 + sx, 0.771, 0.20);          // perimeter expansion groove
+  for (const sz of [-0.91, 0.91]) S1.box(0.86, 0.003, 0.012, P.walnut, -4.02, 0.771, 0.20 + sz);
+  [[-4.30, -0.25, 0], [-4.30, 0.65, 1], [-3.74, -0.25, 1], [-3.74, 0.65, 0], [-4.02, -0.55, 0]].forEach(([x, z, k]) => S1.cyl(0.17, 0.17, 0.006, k ? P.placematB : P.placematA, x, 0.771, z, 28));
+  chair(S1, -4.335, 0, -0.25, rotFace['+x'], P.white); chair(S1, -4.335, 0, 0.65, rotFace['+x'], P.black);   // chairs tucked under the table (only 6 cm of back protrudes)
+  chair(S1, -3.705, 0, -0.25, rotFace['-x'], P.black); chair(S1, -3.705, 0, 0.65, rotFace['-x'], P.white);
+  chair(S1, -4.02, 0, -0.63, rotFace['+z'], P.white);
   const dineEm = emissiveMat(0xffe2b0);
-  drum(F1, dineEm, -4.05, 2.08, -0.08, 0.22, 0.3, 3.0); drum(F1, dineEm, -4.05, 2.08, 0.78, 0.22, 0.3, 3.0);
-  fixture('dining', { emissive: [dineEm], glows: [glow(F1, -4.05, 1.9, -0.08, 0.9, 0xffc27a, 0.85), glow(F1, -4.05, 1.9, 0.78, 0.9, 0xffc27a, 0.85), pool(F1, -4.05, 0.04, 0.35, 2.4, 0xffb868, 0.5)], peak: 2.2 });
+  drum(F1, dineEm, -4.02, 2.08, -0.25, 0.22, 0.3, 3.0); drum(F1, dineEm, -4.02, 2.08, 0.65, 0.22, 0.3, 3.0);
+  fixture('dining', { emissive: [dineEm], glows: [glow(F1, -4.02, 1.9, -0.25, 0.9, 0xffc27a, 0.85), glow(F1, -4.02, 1.9, 0.65, 0.9, 0xffc27a, 0.85), pool(F1, -4.02, 0.04, 0.20, 2.4, 0xffb868, 0.5), ...sconceGlows], peak: 2.2 });
 
-  // ---------------------------------------------------------------- 1NP · RECESSED KITCHEN (cabinetry + apple-green backsplash are in the GLB)
-  S1.box(0.58, 0.02, 0.52, P.black, -4.15, 0.905, 4.30);
-  for (const [dx, dz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) S1.cyl(0.07, 0.07, 0.01, P.charcoal, -4.15 + dx, 0.925, 4.30 + dz, 20);
-  S1.box(0.5, 0.012, 0.4, P.steel, -4.15, 0.905, 5.15); S1.box(0.42, 0.006, 0.32, P.charcoal, -4.15, 0.917, 5.15);
-  S1.cyl(0.012, 0.012, 0.3, P.steel, -4.38, 0.905, 5.15, 8); S1.box(0.16, 0.016, 0.016, P.steel, -4.30, 1.19, 5.15);
-  await place('espresso_machine', { x: -4.15, y: 0.905, z: 3.55, ry: rotFace['+x'], parent: F1 });
-  potPlant(S1, -5.05, 0, 2.65, { r: 0.24, ph: 0.5, scale: 1.25 });
+  // ---------------------------------------------------------------- 1NP · KITCHEN — ref_28: everything on the WEST counter, ZERO items in the 1.30 m walking aisle
+  // induction cooktop (X -5.22, Z 4.30), stainless sink + faucet (Z 5.15) and espresso machine (Z 3.95) sit on the West countertop (top Y 0.90)
+  S1.box(0.46, 0.02, 0.58, P.black, -5.22, 0.905, 4.30);
+  for (const [dx, dz] of [[-0.09, -0.14], [0.09, -0.14], [-0.09, 0.14], [0.09, 0.14]]) S1.cyl(0.07, 0.07, 0.01, P.charcoal, -5.22 + dx, 0.925, 4.30 + dz, 20);
+  S1.box(0.42, 0.012, 0.50, P.steel, -5.20, 0.905, 5.15); S1.box(0.34, 0.006, 0.42, P.charcoal, -5.20, 0.917, 5.15);
+  S1.cyl(0.012, 0.012, 0.30, P.steel, -5.38, 0.905, 5.15, 8); S1.box(0.16, 0.016, 0.016, P.steel, -5.30, 1.19, 5.15);
+  await place('espresso_machine', { x: -5.20, y: 0.905, z: 3.95, ry: rotFace['-x'], parent: F1 });
+  potPlant(S1, -5.18, 0, 2.62, { r: 0.24, ph: 0.5, scale: 1.25 });                          // beside the South end of the white fridge, >= 1.1 m from the aisle
   const kitchenEm = emissiveMat(0xfff0d8);
-  { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.015, 2.0), kitchenEm); m.position.set(-4.1, 1.5, 4.4); F1.add(m); }
-  fixture('kitchen', { emissive: [kitchenEm], glows: [glow(F1, -4.1, 1.55, 4.4, 1.6, 0xfff0d8, 0.5), pool(F1, -4.4, 0.04, 4.3, 2.0, 0xffb868, 0.4)], peak: 2.4, color: 0xffe2b0 });
+  { const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.015, 2.0), kitchenEm); m.position.set(-5.32, 1.49, 4.70); F1.add(m); }   // LED strip under the West upper cabinets
+  fixture('kitchen', { emissive: [kitchenEm], glows: [glow(F1, -5.30, 1.46, 4.70, 1.6, 0xfff0d8, 0.5), pool(F1, -4.30, 0.04, 4.30, 2.0, 0xffb868, 0.4)], peak: 2.4, color: 0xffe2b0 });
 
-  // ---------------------------------------------------------------- 1NP · FRONT ENTRY VESTIBULE
-  S1.box(0.4, 0.45, 1.2, P.brown, -1.78, 0, 4.1); S1.box(0.38, 0.06, 1.18, P.fabricTaupe, -1.78, 0.45, 4.1);
-  S1.box(0.04, 0.1, 1.0, P.walnut, -1.97, 1.7, 4.1); for (const z of [3.7, 4.0, 4.3, 4.6]) S1.box(0.1, 0.03, 0.03, P.brass, -1.92, 1.62, z);
-  S1.plane(0.9, 0.55, P.charcoal, -1.1, 0.012, 5.15);
-  framed(S1, artForest, 0.8, 1.0, -2.65, 1.45, 2.86, 0);
-  S1.box(0.5, 0.06, 0.08, P.white, -2.65, 2.05, 2.9);
-  framed(S1, artLarge, 1.3, 1.0, 0.90, 2.35, -0.92, 0);
+  // ---------------------------------------------------------------- 1NP · FRONT ENTRY VESTIBULE (X -1.85..0, Z 2.95..5.45)
+  S1.box(0.36, 0.45, 1.0, P.brown, -1.60, 0, 3.62); S1.box(0.34, 0.06, 0.98, P.fabricTaupe, -1.60, 0.45, 3.62);   // shoe bench under the coat niche
+  for (const z of [3.3, 3.6, 3.9]) S1.box(0.10, 0.03, 0.03, P.brass, -1.775, 1.62, z);
+  S1.plane(0.9, 0.55, P.charcoal, -0.90, 0.012, 5.10);                                                          // dark doormat inside the front door
+  framed(S1, artForest, 0.8, 1.0, -2.30, 1.45, 2.88, PI);                                                       // green forest painting on the cream hall wall (faces the Great Room)
+  framed(S1, artLarge, 1.3, 1.0, 0.90, 2.35, -0.93, 0);
 
-  // ---------------------------------------------------------------- 2NP · MEZZANINE (X 0..2.4, Z -5.3..-1.0)
-  framed(S2, artPortrait, 0.7, 0.95, 2.35, 2.82, -4.20, -PI / 2);
-  S2.box(0.3, 1.9, 0.9, P.white, 2.2, Y_2NP, -4.35); for (let i = 1; i < 5; i++) { S2.box(0.28, 0.02, 0.86, P.white, 2.2, Y_2NP + i * 0.36, -4.35); }
-  for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) S2.box(0.2, 0.26, 0.06, [P.redFab, P.charcoal, P.ochreFab, P.greenFab, P.beige][(i + k) % 5], 2.18, Y_2NP + 0.38 + i * 0.36, -4.7 + k * 0.08 + (i % 2) * 0.35);
-  { const cx = 1.65, cz = -4.35; S2.box(0.8, 0.4, 0.8, P.redFab, cx, Y_2NP, cz); S2.box(0.15, 0.55, 0.8, P.redFab, cx + 0.33, Y_2NP + 0.2, cz); S2.box(0.8, 0.3, 0.14, P.redFab, cx, Y_2NP + 0.4, cz - 0.33); S2.box(0.8, 0.3, 0.14, P.redFab, cx, Y_2NP + 0.4, cz + 0.33); }
-  // upright piano
-  S2.box(0.6, 1.25, 1.5, P.brown, 2.10, Y_2NP, -2.45); S2.box(0.34, 0.04, 1.4, P.keys, 1.82, Y_2NP + 0.72, -2.45); S2.box(0.4, 0.4, 0.9, P.brown, 1.45, Y_2NP, -2.45);
-  // Christmas tree
+  // ---------------------------------------------------------------- 2NP · MEZZANINE (X 0..2.4, Z -5.2..-1.0)
+  framed(S2, artPortrait, 0.7, 0.95, 1.15, 2.95, -5.205, 0);                                                    // B&W portrait on the deep-red SOUTH accent wall
+  S2.box(0.3, 1.9, 0.9, P.white, 2.2, Y_2NP, -4.75); for (let i = 1; i < 5; i++) { S2.box(0.28, 0.02, 0.86, P.white, 2.2, Y_2NP + i * 0.36, -4.75); }
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) S2.box(0.2, 0.26, 0.06, [P.redFab, P.charcoal, P.ochreFab, P.greenFab, P.beige][(i + k) % 5], 2.18, Y_2NP + 0.38 + i * 0.36, -5.10 + k * 0.08 + (i % 2) * 0.35);
+  // "VÁŽKA" ergonomic red chaise lounge / rocker: curved multi-segment red shell + grey headrest pillow + chrome tubular cantilever rocker frame
+  { const vz = new Static(); const seg = (u, cy, len, ang, mat, th = 0.07, wd = 0.58) => { const m = vz.box(len, th, wd, mat, u, cy - th / 2, 0); m.rotation.z = ang; return m; };
+    [[-0.43, 0.40, 0.28, -0.25], [-0.18, 0.35, 0.26, -0.05], [0.05, 0.36, 0.24, 0.20], [0.26, 0.45, 0.26, 0.60], [0.42, 0.62, 0.26, 1.05], [0.53, 0.82, 0.22, 1.25]].forEach(([u, cy, len, ang]) => seg(u, cy, len, ang, P.redLounge));
+    seg(0.55, 0.93, 0.24, 1.25, P.pillowGrey, 0.10, 0.34);
+    for (const v of [-0.24, 0.24]) {
+      for (let n = 0; n < 11; n++) { const u = -0.62 + n * 0.124, dy = 0.13 * (u / 0.62) ** 2 + 0.03; const m = vz.box(0.15, 0.025, 0.03, P.steel, u, dy - 0.0125, v); m.rotation.z = Math.atan(0.26 * u / 0.3844); }
+      for (const [u, top] of [[-0.20, 0.33], [0.30, 0.44]]) vz.box(0.022, top - 0.05, 0.022, P.steel, u, 0.05, v);
+    }
+    vz.g.position.set(1.35, Y_2NP, -4.25); S2.g.add(vz.g); }
+  // dark-wood upright piano against the East mezzanine wall (X 2.05, Z -2.50) facing West + piano stool
+  S2.box(0.6, 1.25, 1.5, P.brown, 2.05, Y_2NP, -2.50); S2.box(0.14, 0.04, 1.4, P.keys, 1.68, Y_2NP + 0.72, -2.50); S2.box(0.4, 0.4, 0.9, P.brown, 1.30, Y_2NP, -2.50);
+  // Christmas tree in the NE mezzanine corner (X 1.15, Z -1.55)
   S2.box(0.06, 0.2, 0.06, P.walnut, 1.15, Y_2NP, -1.55);
-  [[0.55, 0.8, 0.2], [0.42, 0.7, 0.75], [0.3, 0.6, 1.2]].forEach(([r, h, y]) => S2.cone(r, h, P.leaf, 1.15, Y_2NP + y, -1.55, 12));
-  for (let i = 0; i < 14; i++) { const a = i * 2.1, k = (i % 7) / 7; S2.sph(0.04, i % 2 ? P.bauble : P.steel, 1.15 + Math.cos(a) * (0.42 - k * 0.25), Y_2NP + 0.35 + k * 1.0, -1.55 + Math.sin(a) * (0.42 - k * 0.25), 1, 6, 5); }
+  [[0.30, 0.8, 0.2], [0.24, 0.7, 0.75], [0.17, 0.6, 1.2]].forEach(([r, h, y]) => S2.cone(r, h, P.leaf, 1.15, Y_2NP + y, -1.55, 12));
+  for (let i = 0; i < 14; i++) { const a = i * 2.1, k = (i % 7) / 7; S2.sph(0.04, i % 2 ? P.bauble : P.steel, 1.15 + Math.cos(a) * (0.24 - k * 0.14), Y_2NP + 0.35 + k * 1.0, -1.55 + Math.sin(a) * (0.24 - k * 0.14), 1, 6, 5); }
   S2.sph(0.06, P.brass, 1.15, Y_2NP + 1.85, -1.55, 1, 6, 5);
-  // warm floor lamp + rug
-  S2.plane(1.7, 2.0, P.rugGrey, 1.1, Y_2NP + 0.012, -3.3);
+  S2.plane(1.7, 2.0, P.rugGrey, 1.1, Y_2NP + 0.012, -3.5);
   const mzLampMat = emissiveMat(0xffe0b0);
   { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.025, 20), P.brass), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 8), P.brass), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.34, 24, 1, true), mzLampMat);
     mzLampMat.side = THREE.DoubleSide; b.position.y = 0.013; pole.position.y = 0.76; sh.position.y = 1.62; g.add(b, pole, sh); g.position.set(0.4, Y_2NP, -4.9); F2.add(g); }
   fixture('mezz', { emissive: [mzLampMat], glows: [glow(F2, 0.4, Y_2NP + 1.62, -4.9, 1.4, 0xffc27a, 0.9), pool(F2, 0.7, Y_2NP + 0.03, -4.4, 1.9, 0xffb868, 0.45)], peak: 2.2 });
 
-  // ---------------------------------------------------------------- 2NP · MASTER BEDROOM
+  // ---------------------------------------------------------------- 2NP · MASTER BEDROOM (X 2.52..5.51, Z -5.21..-1.91)
   const bed = (S, cx, cz, w, len, head, o) => {
     const dir = { '+x': [1, 0], '-x': [-1, 0], '-z': [0, -1], '+z': [0, 1] }[head];
     const alongX = dir[0] !== 0; const sx = alongX ? len : w, sz = alongX ? w : len;
-    S.box(sx, 0.24, sz, P.oak, cx, Y_2NP, cz);
+    S.box(sx, 0.24, sz, o.frame || P.oak, cx, Y_2NP, cz);
     S.box(sx - 0.06, 0.2, sz - 0.06, P.linen, cx, Y_2NP + 0.24, cz);
     S.box(alongX ? 0.1 : w + 0.1, o.hbH, alongX ? w + 0.1 : 0.1, o.hb || P.fabricTaupe, cx + dir[0] * (len / 2 - 0.05), Y_2NP, cz + dir[1] * (len / 2 - 0.05));
     S.box(alongX ? len * 0.62 : w - 0.04, 0.07, alongX ? w - 0.04 : len * 0.62, o.duvet, cx - dir[0] * len * 0.19, Y_2NP + 0.44, cz - dir[1] * len * 0.19);
     for (const sp of o.pillows) S.box(alongX ? 0.3 : 0.6, 0.12, alongX ? 0.6 : 0.3, P.white, cx + dir[0] * (len / 2 - 0.32) + (alongX ? 0 : sp), Y_2NP + 0.44, cz + dir[1] * (len / 2 - 0.32) + (alongX ? sp : 0));
   };
-  bed(S2, 5.45 - 1.075, -3.85, 2.0, 2.15, '+x', { hbH: 1.0, hb: P.beige, duvet: P.fabricCream, pillows: [-0.5, 0.5] });
+  // king wooden bed, beige upholstered headboard against the EAST wall (head '+x'), centre X 4.55, Z -3.50
+  bed(S2, 4.55, -3.60, 1.60, 1.92, '+x', { hbH: 1.0, hb: P.beige, duvet: P.fabricCream, pillows: [-0.45, 0.45] });
   const phMats = []; const phGlows = [];
-  for (const nz of [-5.0, -2.7]) {
+  for (const nz of [-4.75, -2.25]) {                                                                              // 2 nightstands + lamps on either side of the bed
     S2.box(0.44, 0.5, 0.5, P.oak, 5.22, Y_2NP, nz); S2.box(0.01, 0.16, 0.4, P.walnut, 4.995, Y_2NP + 0.28, nz);
     S2.cyl(0.05, 0.06, 0.02, P.brass, 5.22, Y_2NP + 0.5, nz, 10); S2.cyl(0.012, 0.012, 0.2, P.brass, 5.22, Y_2NP + 0.52, nz, 6);
     const em = emissiveMat(0xffe0b0); phMats.push(em); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.18, 16, 1, true), em); em.side = THREE.DoubleSide; sh.position.set(5.22, Y_2NP + 0.82, nz); F2.add(sh);
     phGlows.push(glow(F2, 5.22, Y_2NP + 0.82, nz, 0.85, 0xffc27a, 0.85), pool(F2, 5.0, Y_2NP + 0.03, nz, 1.2, 0xffb868, 0.4));
   }
   fixture('master', { emissive: phMats, glows: phGlows, peak: 1.6 });
-  S2.plane(2.6, 2.4, P.rug, 4.1, Y_2NP + 0.015, -3.85); S2.box(0.4, 0.4, 1.4, P.oak, 3.0, Y_2NP, -3.85); S2.box(0.38, 0.07, 1.38, P.fabricCream, 3.0, Y_2NP + 0.4, -3.85);
-  // sliding wardrobe on the north wall (doors face -Z)
-  S2.box(1.8, 2.35, 0.58, P.oak, 4.55, Y_2NP, -2.22);
-  for (let i = 0; i < 2; i++) { const x = 4.10 + i * 0.90; S2.box(0.88, 2.25, 0.02, P.frosted, x, Y_2NP + 0.05, -2.53 - (i % 2) * 0.025); S2.box(0.015, 2.25, 0.03, P.steel, x - 0.44, Y_2NP + 0.05, -2.53 - (i % 2) * 0.025); }
+  S2.plane(2.4, 2.2, P.rug, 4.30, Y_2NP + 0.015, -3.55);
+  // full-height MIRRORED sliding wardrobe on the WEST wall (X 2.48..3.08, Z -4.85..-2.35), doors facing East
+  S2.box(0.60, 2.35, 2.50, P.oak, 2.78, Y_2NP, -3.60);
+  for (let i = 0; i < 2; i++) { const z = -4.225 + i * 1.25; S2.box(0.02, 2.25, 1.22, P.mirror, 3.09, Y_2NP + 0.05, z + (i % 2) * 0.0); S2.box(0.03, 2.27, 0.015, P.steel, 3.095, Y_2NP + 0.04, z - 0.61); }
+  S2.box(0.03, 0.03, 2.50, P.steel, 3.095, Y_2NP + 2.30, -3.60);
 
-  // ---------------------------------------------------------------- 2NP · BATHROOM (X 3.7..5.6, Z -1.8..1.6)
-  S2.box(1.5, 0.8, 0.5, P.walnut, 4.70, Y_2NP, -1.55); S2.box(1.54, 0.03, 0.54, P.counter, 4.70, Y_2NP + 0.8, -1.55);
-  for (const dx of [-0.38, 0.38]) { S2.cyl(0.17, 0.14, 0.12, P.ceramic, 4.70 + dx, Y_2NP + 0.83, -1.52, 26); S2.cyl(0.012, 0.012, 0.2, P.steel, 4.70 + dx, Y_2NP + 0.83, -1.7, 8); }
-  S2.box(1.4, 0.9, 0.02, P.mirror, 4.70, Y_2NP + 1.15, -1.79);
-  const mirrorMat = emissiveMat(0xfff4e0); { const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.98, 0.012), mirrorMat); m.position.set(4.70, Y_2NP + 1.6, -1.785); F2.add(m); }
-  fixture('bath', { emissive: [mirrorMat], glows: [glow(F2, 4.7, Y_2NP + 1.6, -1.6, 1.8, 0xfff0d8, 0.55), pool(F2, 4.7, Y_2NP + 0.03, -0.8, 1.6, 0xfff0d8, 0.35)], peak: 2.6, color: 0xfff4e0 });
-  // tub / shower along the north wall
-  S2.box(1.7, 0.55, 0.8, P.ceramic, 4.70, Y_2NP, 1.2); S2.box(1.5, 0.02, 0.6, P.charcoal, 4.70, Y_2NP + 0.55, 1.2); S2.cyl(0.012, 0.012, 1.0, P.steel, 5.4, Y_2NP + 0.55, 1.55, 8);
-  S2.box(0.03, 1.8, 0.8, P.glass, 3.85, Y_2NP, 1.2);
-  S2.box(0.36, 0.4, 0.4, P.ceramic, 5.25, Y_2NP, -0.3); S2.box(0.18, 0.7, 0.4, P.ceramic, 5.42, Y_2NP, -0.3);
-  S2.plane(0.8, 1.1, P.rugGrey, 4.7, Y_2NP + 0.012, -0.5);
+  // ---------------------------------------------------------------- 2NP · BATHROOM (X 3.76..5.51, Z -1.79..1.54) — re-mapped from ref_23 / ref_24 / ref_29
+  const BX = 5.51;
+  // SE/East wall: wide floating warm-wood vanity + white vessel basin + huge backlit mirror + tall open wooden shelf niche
+  S2.box(0.36, 0.52, 0.96, P.walnut, 5.33, Y_2NP + 0.32, -0.90); S2.box(0.38, 0.03, 0.98, P.counter, 5.33, Y_2NP + 0.84, -0.90);
+  S2.cyl(0.20, 0.16, 0.12, P.ceramic, 5.30, Y_2NP + 0.87, -0.68, 28); S2.cyl(0.012, 0.012, 0.26, P.steel, 5.46, Y_2NP + 0.87, -0.68, 8); S2.box(0.10, 0.014, 0.014, P.steel, 5.41, Y_2NP + 1.12, -0.68);
+  S2.box(0.02, 1.15, 1.0, P.mirror, 5.48, Y_2NP + 1.05, -0.90);
+  const mirrorMat = emissiveMat(0xfff4e0); { const m = new THREE.Mesh(new THREE.BoxGeometry(0.012, 1.30, 1.16), mirrorMat); m.position.set(5.503, Y_2NP + 1.62, -0.90); F2.add(m); }
+  for (const sz of [-1.755, -1.425]) S2.box(0.32, 2.2, 0.025, P.walnut, 5.34, Y_2NP, sz);
+  for (let i = 0; i < 5; i++) S2.box(0.30, 0.03, 0.30, P.oak, 5.34, Y_2NP + 0.35 + i * 0.42, -1.59);
+  S2.box(0.24, 0.10, 0.26, P.linen, 5.34, Y_2NP + 0.38, -1.59); S2.box(0.24, 0.10, 0.26, P.fabricTaupe, 5.34, Y_2NP + 1.22, -1.59);
+  fixture('bath', { emissive: [mirrorMat], glows: [glow(F2, 5.40, Y_2NP + 1.62, -0.90, 1.8, 0xfff0d8, 0.55), pool(F2, 4.4, Y_2NP + 0.03, -0.1, 1.6, 0xfff0d8, 0.35)], peak: 2.6, color: 0xfff4e0 });
+  // East wall centre: wall-hung white toilet + half-height dark-slate cistern ledge + chrome flush plate (X 5.05..5.51, Z -0.30..+0.25)
+  S2.box(0.20, 1.0, 0.55, P.slate, 5.41, Y_2NP, -0.025); S2.box(0.012, 0.14, 0.20, P.steel, 5.304, Y_2NP + 0.82, -0.025);
+  S2.box(0.34, 0.20, 0.34, P.ceramic, 5.14, Y_2NP + 0.38, -0.025); S2.box(0.33, 0.03, 0.32, P.ceramic, 5.14, Y_2NP + 0.58, -0.025);
+  // NE corner: walk-in dark-slate shower, frameless glass partition + chrome rain showerhead (X 4.65..5.51, Z 0.65..1.54)
+  S2.box(0.86, 2.0, 0.03, P.glass, 5.08, Y_2NP, 0.65); for (const cy of [0.15, 1.0, 1.85]) S2.box(0.05, 0.04, 0.05, P.steel, 4.70, Y_2NP + cy, 0.65);
+  S2.cyl(0.012, 0.012, 2.0, P.steel, 5.05, Y_2NP + 0.3, 1.52, 8); S2.box(0.02, 0.02, 0.44, P.steel, 5.05, Y_2NP + 2.30, 1.30); S2.cyl(0.15, 0.15, 0.02, P.steel, 5.05, Y_2NP + 2.27, 1.08, 28);
+  S2.box(0.10, 0.10, 0.02, P.steel, 4.85, Y_2NP + 1.10, 1.52);
+  // South wall: built-in white asymmetric curved corner bathtub tiled in dark slate (X 3.85..5.15, Z -1.75..-0.85)
+  S2.box(0.65, 0.55, 0.90, P.slate, 4.625, Y_2NP, -1.30); S2.cyl(0.45, 0.45, 0.55, P.slate, 4.30, Y_2NP, -1.30, 28);
+  S2.box(0.65, 0.07, 0.90, P.ceramic, 4.625, Y_2NP + 0.55, -1.30); S2.cyl(0.45, 0.45, 0.07, P.ceramic, 4.30, Y_2NP + 0.55, -1.30, 28);
+  S2.box(0.55, 0.01, 0.72, P.tubInner, 4.65, Y_2NP + 0.62, -1.30); S2.cyl(0.35, 0.35, 0.01, P.tubInner, 4.30, Y_2NP + 0.62, -1.30, 24);
+  S2.cyl(0.012, 0.012, 0.18, P.steel, 4.40, Y_2NP + 0.62, -1.72, 8); S2.box(0.02, 0.02, 0.14, P.steel, 4.40, Y_2NP + 0.78, -1.66);
+  // North wall near the door: vertical chrome ladder heated towel radiator (X 3.90..4.40, Z 1.50, Y 2.15..3.25)
+  for (const rx of [3.92, 4.38]) S2.box(0.025, 1.10, 0.04, P.steel, rx, 2.15, 1.50);
+  for (let i = 0; i < 7; i++) S2.box(0.48, 0.018, 0.03, P.steel, 4.15, 2.22 + i * 0.15, 1.50);
+  S2.plane(0.8, 1.1, P.rugGrey, 4.2, Y_2NP + 0.012, -0.10);
 
-  // ---------------------------------------------------------------- 2NP · GREEN BEDROOM (X 0.1..2.7, Z 1.6..5.8) — bed on the West wall
-  bed(S2, 0.15 + 1.025, 3.45, 1.6, 2.05, '-x', { hbH: 0.95, duvet: P.greenFab, pillows: [-0.4, 0.4] });
-  S2.box(0.4, 0.45, 0.45, P.oak, 0.35, Y_2NP, 2.35); S2.box(0.4, 0.45, 0.45, P.oak, 0.35, Y_2NP, 4.55);
-  S2.plane(1.5, 1.6, P.rug, 1.9, Y_2NP + 0.015, 3.45);
-  S2.box(1.3, 0.04, 0.6, P.oak, 1.55, Y_2NP + 0.72, 5.45); S2.box(0.04, 0.72, 0.5, P.oak, 0.95, Y_2NP, 5.45); S2.box(0.04, 0.72, 0.5, P.oak, 2.15, Y_2NP, 5.45);
-  await place('vitra_office', { x: 1.55, y: Y_2NP, z: 4.8, ry: 0, parent: F2 });
-  S2.box(1.8, 2.3, 0.6, P.white, 1.55, Y_2NP, 1.9); for (const dx of [-0.45, 0.45]) S2.box(0.012, 1.9, 0.02, P.steel, 1.55 + dx, Y_2NP + 0.2, 1.59);
+  // ---------------------------------------------------------------- 2NP · GREEN BEDROOM (X 0.13..2.72, Z 1.62..5.72)
+  // bed tucked into the SW corner (X 0.90, Z 2.78, 1.40 x 2.05, head '-z' against the South wall)
+  bed(S2, 0.90, 2.70, 1.40, 2.05, '-z', { hbH: 0.95, duvet: P.greenFab, pillows: [-0.3, 0.3] });
+  S2.box(0.4, 0.45, 0.45, P.oak, 1.85, Y_2NP, 1.95);
+  S2.plane(1.3, 1.6, P.rug, 1.65, Y_2NP + 0.015, 3.30);
+  // wardrobe on the East wall SOUTH segment (X 2.10..2.70, Z 1.70..3.00); desk + chair on the East wall NORTH segment (Z 4.45..5.55) — the doorway (Z 3.10..3.95) between them and the North balcony door stay clear
+  S2.box(0.6, 2.3, 1.3, P.white, 2.40, Y_2NP, 2.35); for (const dz of [-0.325, 0.325]) S2.box(0.012, 1.9, 0.02, P.steel, 2.093, Y_2NP + 0.2, 2.35 + dz);
+  S2.box(0.6, 0.04, 1.0, P.oak, 2.40, Y_2NP + 0.72, 5.05); S2.box(0.5, 0.72, 0.04, P.oak, 2.40, Y_2NP, 4.58); S2.box(0.5, 0.72, 0.04, P.oak, 2.40, Y_2NP, 5.52);
+  await place('vitra_office', { x: 2.35, y: Y_2NP, z: 5.05, ry: rotFace['+x'], parent: F2 });
   const greenMat = emissiveMat(0xe8ffcf);
   { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.035, 28), greenMat); g.position.set(1.4, Y_2NP + 2.35, 3.65); F2.add(g); }
   fixture('green', { emissive: [greenMat], glows: [glow(F2, 1.4, Y_2NP + 2.3, 3.65, 2.2, 0xe8ffd0, 0.6), pool(F2, 1.4, Y_2NP + 0.03, 3.65, 2.0, 0xe8ffd0, 0.3)], peak: 2.2, color: 0xf0ffe0 });
 
-  // ---------------------------------------------------------------- 2NP · STUDY / BEDROOM 2 (X 2.85..5.6, Z 1.6..5.8) — bed on the East wall
-  bed(S2, 5.5 - 1.025, 3.25, 1.6, 2.05, '+x', { hbH: 0.9, hb: P.ochreFab, duvet: P.fabricCream, pillows: [-0.4, 0.4] });
-  S2.box(0.4, 0.45, 0.45, P.oak, 5.25, Y_2NP, 2.1);
-  S2.box(1.4, 0.04, 0.6, P.oak, 4.45, Y_2NP + 0.72, 5.45); S2.box(0.04, 0.72, 0.5, P.oak, 3.78, Y_2NP, 5.45); S2.box(0.04, 0.72, 0.5, P.oak, 5.12, Y_2NP, 5.45);
-  await place('vitra_office', { x: 4.45, y: Y_2NP, z: 4.8, ry: 0, parent: F2 });
-  S2.box(1.2, 2.0, 0.35, P.walnut, 3.25, Y_2NP, 1.85);
-  for (let i = 1; i < 5; i++) S2.box(1.16, 0.02, 0.32, P.oak, 3.25, Y_2NP + i * 0.4, 1.9);
-  for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) S2.box(0.14, 0.28, 0.2, [P.redFab, P.charcoal, P.ochreFab, P.greenFab, P.beige][(i + k) % 5], 2.8 + k * 0.17 + 0.2, Y_2NP + 0.43 + i * 0.4, 1.88);
-  S2.plane(1.7, 1.3, P.rugGrey, 4.0, Y_2NP + 0.015, 3.9);
+  // ---------------------------------------------------------------- 2NP · STUDY / BEDROOM 2 (X 2.84..5.51, Z 1.66..5.79)
+  // sleek wooden daybed 1.00 x 2.05 m with throw pillows along the EAST wall (X 4.51..5.51, Z 2.15..4.20)
+  bed(S2, 5.01, 3.175, 1.0, 2.05, '+z', { hbH: 0.75, hb: P.oak, frame: P.oak, duvet: P.fabricCream, pillows: [0] });
+  for (const [dz, m] of [[-0.35, P.ochreFab], [0.0, P.greenFab], [0.35, P.fabricTaupe]]) S2.box(0.34, 0.28, 0.12, m, 5.30, Y_2NP + 0.44, 2.85 + dz * 0.4 + 0.1, 0);
+  S2.box(0.4, 0.45, 0.45, P.oak, 5.25, Y_2NP, 4.55);
+  // white study desk + chair in the West-North corner (West wall, Z 4.0..5.3) — clear of the North balcony window/door (X 3.55..4.45)
+  S2.box(0.6, 0.04, 1.3, P.white, 3.14, Y_2NP + 0.72, 4.65); S2.box(0.04, 0.72, 0.5, P.white, 3.14, Y_2NP, 4.05); S2.box(0.04, 0.72, 0.5, P.white, 3.14, Y_2NP, 5.25);
+  await place('vitra_office', { x: 3.30, y: Y_2NP, z: 4.65, ry: rotFace['-x'], parent: F2 });
+  // bookshelf on the South wall (X 3.80..5.10, Z 1.66..1.98) clear of the doorway (X 2.84..3.69)
+  S2.box(1.3, 2.0, 0.32, P.walnut, 4.45, Y_2NP, 1.82);
+  for (let i = 1; i < 5; i++) S2.box(1.26, 0.02, 0.30, P.oak, 4.45, Y_2NP + i * 0.4, 1.83);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) S2.box(0.14, 0.28, 0.2, [P.redFab, P.charcoal, P.ochreFab, P.greenFab, P.beige][(i + k) % 5], 3.95 + k * 0.17, Y_2NP + 0.43 + i * 0.4, 1.84);
+  S2.plane(1.7, 1.3, P.rugGrey, 3.9, Y_2NP + 0.015, 3.4);
   const deskLampMat = emissiveMat(0xffe0b0);
   { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.02, 16), P.black), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.38, 6), P.black), sh = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.11, 18, 1, true), deskLampMat);
-    deskLampMat.side = THREE.DoubleSide; arm.position.set(0, 0.2, 0); arm.rotation.z = 0.35; sh.position.set(-0.07, 0.36, 0); sh.rotation.x = PI; g.add(b, arm, sh); g.position.set(5.0, Y_2NP + 0.74, 5.5); F2.add(g); }
-  fixture('study', { emissive: [deskLampMat], glows: [glow(F2, 4.93, Y_2NP + 1.1, 5.5, 0.9, 0xffc27a, 0.9), pool(F2, 4.6, Y_2NP + 0.76, 5.45, 0.8, 0xffc880, 0.5)], peak: 2.6 });
+    deskLampMat.side = THREE.DoubleSide; arm.position.set(0, 0.2, 0); arm.rotation.z = 0.35; sh.position.set(-0.07, 0.36, 0); sh.rotation.x = PI; g.add(b, arm, sh); g.position.set(3.05, Y_2NP + 0.74, 4.95); F2.add(g); }
+  fixture('study', { emissive: [deskLampMat], glows: [glow(F2, 2.98, Y_2NP + 1.1, 4.95, 0.9, 0xffc27a, 0.9), pool(F2, 3.3, Y_2NP + 0.76, 4.65, 0.8, 0xffc880, 0.5)], peak: 2.6 });
 
   // ---------------------------------------------------------------- BALCONY (Z 5.85..7.85, Y 1.50)
   const lounger = (x, z, ry) => {
@@ -390,13 +445,10 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const fireGlow = glow(EXT, -8.0, 1.2, 2.0, 2.6, 0xff8a3c, 0.8);
   fx.fire = { group: fire, on: false, level: 0, setOn(on) { this.on = on; fire.visible = on; fireGlow.level = on ? 1 : 0; } };
   fx.fire.setOn(false);
-  // patio string light: catenary points + wire
+  // patio string light: NO wire arcs — a straight row of warm bulbs tucked under the white awning cassette lip (X -6.0, Y 2.04)
   const strings = new THREE.Group(); EXT.add(strings);
-  const sPts = []; const wire = [];
-  const addString = (x0, z0, x1, z1, y, sag, n) => { for (let i = 0; i <= n; i++) { const t = i / n; wire.push(new THREE.Vector3(x0 + (x1 - x0) * t, y - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t)); } for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; sPts.push(x0 + (x1 - x0) * t, y - sag * 4 * t * (1 - t) - 0.02, z0 + (z1 - z0) * t); } };
-  const lines = [];
-  for (const [a, b, c, d, y] of [[-8.4, -1.5, -5.8, -1.5, 2.4], [-8.4, 0.8, -5.8, 0.8, 2.4], [-8.4, -1.5, -8.4, 0.8, 2.4], [-7.1, -1.5, -7.1, 0.8, 2.36], [-5.8, -1.5, -5.8, 0.8, 2.4]]) { wire.length = 0; const before = sPts.length; addString(a, b, c, d, y, 0.18, 10); const wg = new THREE.BufferGeometry().setFromPoints(wire.slice()); lines.push(new THREE.Line(wg, new THREE.LineBasicMaterial({ color: 0x1a1a1a, fog: false }))); }
-  lines.forEach((l) => strings.add(l));
+  const sPts = [];
+  for (let i = 0; i < 9; i++) sPts.push(-6.03, 2.03, -1.55 + i * 0.4);
   const bulbGeo = new THREE.BufferGeometry(); bulbGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPts, 3));
   const bulbs = new THREE.Points(bulbGeo, new THREE.PointsMaterial({ map: glowTex, color: 0xffd18a, size: 0.26, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true, fog: false }));
   bulbs.frustumCulled = false; bulbs.renderOrder = 8; bulbs.visible = false; strings.add(bulbs);
@@ -405,7 +457,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   fx.strings.setLevel(0);
 
   // Wallachian AC / heat pump: outdoor unit east of the house
-  const hp = new THREE.Group(); hp.position.set(6.3, -0.04, -3.0); EXT.add(hp);
+  const hp = new THREE.Group(); hp.position.set(6.3, ctx.groundY(6.3, -3.0) + 0.03, -3.0); EXT.add(hp);
   const hpBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.75, 0.95), P.white); hpBody.position.y = 0.4; hp.add(hpBody);
   const hpBase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 1.05), P.stone); hpBase.position.y = 0.025; hp.add(hpBase);
   const fanGroup = new THREE.Group(); fanGroup.position.set(0.21, 0.42, 0); hp.add(fanGroup);
@@ -423,9 +475,13 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const vLedMat = emissiveMat(0x59e0ff); const vLed = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.006, 6, 28), vLedMat); vLed.rotation.x = PI / 2; vLed.position.y = 0.096;
   const vBump = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.03, 28, 1, true, -0.9, 1.8), P.charcoal); vBump.position.set(0, 0.04, 0); vBump.rotation.y = PI / 2;
   vac.add(vBody, vTop, vLid, vLed, vBump); F1.add(vac);
-  const dock = { x: -3.9, z: -1.8 };
-  const obstacles = [[-3.15, -1.95, -4.1, -3.0]]; // [x0,x1,z0,z1]
-  const bounds = { x0: -4.3, x1: -1.5, z0: -4.1, z1: -1.5 };
+  { // charging dock on the West wall base between the fireplace and the patio door
+    const dk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.2), P.white); dk.position.set(-5.34, 0.06, -1.83); F1.add(dk);
+    const dkLed = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.015, 0.1), P.apple); dkLed.position.set(-5.265, 0.1, -1.83); F1.add(dkLed);
+  }
+  const dock = { x: -5.02, z: -1.83 };
+  const obstacles = [[-3.0, -1.8, -3.9, -2.9], [-5.5, -4.8, -5.0, -2.1]]; // [x0,x1,z0,z1]: coffee table, piano/console + fireplace block
+  const bounds = { x0: -5.15, x1: -1.5, z0: -4.7, z1: -1.5 };
   const R = 0.2;
   const V = { on: false, x: dock.x, z: dock.z, yaw: 0, heading: 0.9, speed: 0, turn: 0, docked: true, cleaned: 0 };
   vac.position.set(V.x, 0, V.z);

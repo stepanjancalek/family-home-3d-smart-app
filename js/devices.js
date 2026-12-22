@@ -10,22 +10,22 @@ export function createDevices(ctx) {
   // ------------------------------------------------------------ registry
   const L = (id, name, room, showOn, fixture, watts, pin, extra = {}) => ({ id, name, room, showOn, type: 'light', fixture, watts, pin: new THREE.Vector3(...pin), on: false, level: 0.8, ...extra });
   const devices = [
-    L('living', 'Living Lights', 'living', ['1NP'], 'living', 38, [-2.55, 2.75, -3.35]),
-    { id: 'tv', name: 'OLED TV', room: 'living', showOn: ['1NP'], type: 'tv', watts: 110, pin: new THREE.Vector3(-5.2, 2.15, -2.58), on: false, level: 1 },
+    L('living', 'Living Lights', 'living', ['1NP'], 'living', 38, [-2.40, 2.75, -3.40]),
+    { id: 'tv', name: 'OLED TV', room: 'living', showOn: ['1NP'], type: 'tv', watts: 110, pin: new THREE.Vector3(-5.2, 2.15, -4.0), on: false, level: 1 },   // wall-mounted OLED TV, South of the Corten fireplace
     { id: 'vacuum', name: 'Robot Vacuum', room: 'living', showOn: ['1NP'], type: 'vacuum', watts: 32, pin: new THREE.Vector3(-3.5, 0.55, -3.0), on: false, level: 1, follow: true },
-    L('kitchenPendant', 'Kitchen Pendant', 'kitchen', ['1NP'], 'kitchen', 30, [-4.15, 2.5, 4.3]),
-    L('dining', 'Dining Light', 'kitchen', ['1NP'], 'dining', 36, [-4.05, 2.5, 0.35]),
+    L('kitchenPendant', 'Kitchen Pendant', 'kitchen', ['1NP'], 'kitchen', 30, [-4.30, 2.5, 4.3]),
+    L('dining', 'Dining Light', 'kitchen', ['1NP'], 'dining', 36, [-4.02, 2.5, 0.20]),
     L('mezz', 'Mezzanine Lamp', 'mezzanine', ['2NP'], 'mezz', 14, [1.2, 3.5, -3.4]),
     L('master', 'Master Bedside Lamps', 'master', ['2NP'], 'master', 16, [5.2, 3.0, -3.65]),
-    L('bath', 'Bathroom Mirror Light', 'bath', ['2NP'], 'bath', 18, [4.75, 3.5, 1.3]),
+    L('bath', 'Bathroom Mirror Light', 'bath', ['2NP'], 'bath', 18, [5.2, 3.5, -0.9]),
     L('green', 'Green Room Light', 'green', ['2NP'], 'green', 18, [1.4, 4.0, 3.65]),
-    L('study', 'Study Desk Lamp', 'study', ['2NP'], 'study', 8, [5.0, 3.3, 5.3]),
+    L('study', 'Study Desk Lamp', 'study', ['2NP'], 'study', 8, [3.05, 3.3, 4.95]),
     L('balcony', 'Balcony Lantern', 'balcony', ['ext', '2NP'], 'balcony', 10, [2.75, 3.0, 6.0]),
     { id: 'garageDoor', name: 'Garage Door', room: 'garage', showOn: ['ext', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(2.85, 1.7, 6.0), on: false, level: 1, actions: [['Open', 1], ['Close', 0]] },
     L('garageLight', 'Garage Light', 'garage', ['garage'], 'garage', 40, [2.85, 0.95, 1.8]),
     { id: 'fire', name: 'Outdoor Grill Fire', room: 'patio', showOn: ['ext'], type: 'fire', watts: 0, pin: new THREE.Vector3(-8.0, 2.4, 2.0), on: false, level: 1 },
     { id: 'strings', name: 'Patio String Light', room: 'patio', showOn: ['ext'], type: 'strings', watts: 25, pin: new THREE.Vector3(-7.05, 2.7, -0.35), on: false, level: 0.8 },
-    { id: 'ac', name: 'Wallachian AC / Heat Pump', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, -0.4, -3.0), on: false, level: 0.5, value: 21.5 },
+    { id: 'ac', name: 'Wallachian AC / Heat Pump', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.3, -3.0) + 1.05, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
   ];
   const SHORT = {'living': 'Living', 'tv': 'OLED TV', 'vacuum': 'Robot', 'kitchenPendant': 'Kitchen', 'dining': 'Dining', 'mezz': 'Mezzanine', 'master': 'Master', 'bath': 'Bath', 'green': 'Green', 'study': 'Study', 'balcony': 'Balcony', 'garageDoor': 'Garage Door', 'garageLight': 'Garage Light', 'fire': 'Grill', 'strings': 'Patio', 'ac': 'Heat Pump'};
   devices.forEach((d) => { d.short = SHORT[d.id] || d.name; });
@@ -114,8 +114,8 @@ export function createDevices(ctx) {
       roomL.position.set(...r.light); roomL.intensity = Math.min(26, 11 * sum);
       roomL.color.setHex(room === 'garage' || room === 'green' || room === 'bath' ? 0xf0f4ff : 0xffc27a);
     } else roomL.intensity = 0;
-    if (byId.tv.on) { accent.position.set(-3.7, 1.3, -2.58); accent.intensity = 7; accent.color.setHex(0x9bbcff); }
-    else if (currentPreset === 'dinner' && byId.dining.on) { accent.position.set(-4.05, 2.0, 0.35); accent.intensity = 14; accent.color.setHex(0xffc060); } // golden pool over the Minotti table
+    if (byId.tv.on) { accent.position.set(-4.3, 1.3, -4.0); accent.intensity = 7; accent.color.setHex(0x9bbcff); }
+    else if (currentPreset === 'dinner' && byId.dining.on) { accent.position.set(-4.02, 2.0, 0.20); accent.intensity = 14; accent.color.setHex(0xffc060); } // golden pool over the Minotti table
     else if (currentPreset === 'evening' && byId.balcony.on) { accent.position.set(1.8, 4.2, 7.0); accent.intensity = 9; accent.color.setHex(0xffb060); } // balcony lantern glow
     else accent.intensity = 0;
   }
