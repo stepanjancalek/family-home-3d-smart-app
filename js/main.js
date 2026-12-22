@@ -6,7 +6,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
-import { createCutaway } from './cutaway.js';
+import { createCutaway, FLOOR_ALIAS } from './cutaway.js';
 import { buildFurnishing } from './furnishing.js';
 import { createDevices } from './devices.js';
 
@@ -43,11 +43,11 @@ scene.environmentIntensity = 0.55;
 scene.fog = new THREE.Fog(0xcfd9d8, 90, 330);
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.35, 350);
-camera.position.set(16, 11.5, 24);
+camera.position.set(12.5, 9.5, 16.5);
 const controls = new OrbitControls(camera, canvas);
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.075, rotateSpeed: 0.65, zoomSpeed: 0.8, panSpeed: 0.6, minDistance: 1.8, maxDistance: 70, maxPolarAngle: Math.PI * 0.49, screenSpacePanning: false });
-controls.target.set(0.3, 1.2, 0.5);
-const TARGET_MIN = new THREE.Vector3(-16, -2, -20), TARGET_MAX = new THREE.Vector3(16, 8, 18);
+controls.target.set(0.5, 1.8, 1.0);
+const TARGET_MIN = new THREE.Vector3(-16, -2.5, -20), TARGET_MAX = new THREE.Vector3(16, 8, 18);
 
 // ------------------------------------------------------------------ texture utilities
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap', 'displacementMap', 'specularIntensityMap', 'specularColorMap', 'transmissionMap', 'thicknessMap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'anisotropyMap', 'gradientMap'];
@@ -224,7 +224,7 @@ const hn = (x, z) => 0.5 + 0.5 * (0.55 * Math.sin(x * 0.021 + 1.3) * Math.cos(z 
 const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 function hillH(x, z) {
   const r = Math.hypot(x, z);
-  const lawn = -1.22 + 0.9 * Math.max(sm(-6, -20, z), sm(-6, -20, x));
+  const lawn = -1.3 + 2.95 * sm(-8, -17, z); // matches Terrain_Lawn_Base (-1.22) and the terraced hillside (+1.65 at Z=-16)
   const rise = sm(28, 80, r) * (3.5 + 9 * hn(x, z)) + sm(90, 230, r) * (14 + 30 * hn(x + 40, z - 70));
   return lawn + rise * (r > 24 ? 1 : 0) + (r > 24 ? 0 : 0);
 }
@@ -247,7 +247,7 @@ function buildHills() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }));
-  m.name = 'WallachianHills'; m.receiveShadow = false; m.frustumCulled = false;
+  m.name = 'WallachianHills'; m.receiveShadow = false; m.frustumCulled = false; m.position.y = -0.04;
   return m;
 }
 let rngS = 7; const rnd = () => { rngS = (rngS * 16807) % 2147483647; return (rngS - 1) / 2147483646; };
@@ -277,37 +277,22 @@ function buildFoliage() {
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     group.add(im);
   };
-  const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -14 && x < 14 && z > -17 && z < 24)) return [x, z]; } };
+  const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -19 && x < 19 && z > -19 && z < 26)) return [x, z]; } };
   place(spruce, 150, () => { const [x, z] = ring(22, 120); const s = 1.4 + rnd() * 2.2; return { x, y: hillH(x, z) - 0.15, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces');
-  place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (14.5 + rnd() * 4), z = -16 + rnd() * 34; return { x, y: -0.9 + (z < -6 ? 0.5 : 0), z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
-  // thuja hedges flanking the paver driveway (X 0.3..5.85, Z 5.8..17.5)
-  place(thuja, 28, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); return { x: side ? 6.55 : -0.45, y: -0.93, z: 7.0 + k * 0.78, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
-  place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -9 + rnd() * 3; z = 7 + rnd() * 9; } else if (f === 1) { x = 8 + rnd() * 5; z = 4 + rnd() * 12; } else { x = -13 + rnd() * 26; z = -17 - rnd() * 3; } return { x, y: z < -6 ? -0.25 : -0.92, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
+  place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: -1.3 + (z < -8 ? 2.9 * sm(-8, -17, z) : 0), z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
+  // thuja hedges flanking the paver driveway (X -3.2..6.6, Z 5.95..15.5)
+  place(thuja, 24, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); return { x: side ? 7.0 : -3.65, y: -1.2, z: 8.0 + k * 0.58, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
+  place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -12 + rnd() * 4; z = 7 + rnd() * 9; } else if (f === 1) { x = 9 + rnd() * 5; z = 0 + rnd() * 14; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: hillH(x, z) - 0.2, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
   return group;
 }
 // seamless yard: sub-ground plane (no sky/void ever shows through), embankments over the lawn steps, stone curbs
 function buildYardExtras() {
   const g = new THREE.Group(); g.name = 'YardExtras';
-  const grass = new THREE.MeshStandardMaterial({ color: 0x3d6a28, roughness: 1, metalness: 0, side: THREE.DoubleSide });
-  const sub = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f5a22, roughness: 1 }));
-  sub.position.y = -1.25; sub.name = 'SubGround'; g.add(sub);
-  // slope(x0,z0,x1,z1,...): quad whose top edge (yTop) sits on the upper lawn and bottom edge (yLow) on the lower lawn
-  const slope = (name, xa, xb, za, zb, yA, yB, alongX) => {
-    const pts = alongX
-      ? [[xa, yA, za], [xa, yA, zb], [xb, yB, zb], [xb, yB, za]]
-      : [[xa, yA, za], [xb, yA, za], [xb, yB, zb], [xa, yB, zb]];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, grass); m.name = name; return m;
-  };
-  // West: upper lawn (x<-5.85, y=-0.06) steps down to the front lawn (y=-0.92) along x=-5.85
-  g.add(slope('EmbankWest', -5.9, -4.85, 5.8, 18, -0.065, -0.92, true));
-  // East: upper north lawn (z<-5.85, y=-0.06) steps down to the east lawn (y=-0.92) along z=-5.85
-  g.add(slope('EmbankEast', 5.8, 20, -5.9, -4.85, -0.065, -0.92, false));
-  // stone curbs along both driveway edges
+    const sub = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f5a22, roughness: 1 }));
+  sub.position.y = -1.32; sub.name = 'SubGround'; g.add(sub);
+  // stone curbs along both driveway edges (Driveway_Pavers: X -3.2..6.6, Z 5.95..15.5, top Y -1.16)
   const stone = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.95 });
-  for (const x of [0.22, 5.93]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 11.8), stone); c.position.set(x, -0.84, 11.65); c.name = 'DrivewayCurb'; c.receiveShadow = true; g.add(c); }
+  for (const x of [-3.28, 6.68]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 9.55), stone); c.position.set(x, -1.12, 10.72); c.name = 'DrivewayCurb'; c.receiveShadow = true; g.add(c); }
   return g;
 }
 scene.add(buildHills(), buildYardExtras(), buildFoliage());
@@ -353,17 +338,17 @@ function markShadows() { shadowDirty = true; }
 
 // ------------------------------------------------------------------ rooms & fly-to
 const ROOMS = {
-  exterior: { floor: 'ext', pos: [16, 11.5, 24], tgt: [0.3, 1.2, 0.5] },
-  balcony: { floor: 'ext', pos: [8.6, 4.8, 14.2], tgt: [2.7, 1.9, 6.9], light: [2.7, 3.2, 6.8] },
-  living: { floor: '1NP', pos: [0.8, 6.4, 9.4], tgt: [-3.1, 0.6, 2.2], light: [-3.0, 2.3, 2.4] },
-  kitchen: { floor: '1NP', pos: [4.4, 6.6, -2.4], tgt: [-3.3, 0.5, -3.6], light: [-3.2, 2.3, -3.5] },
-  mezzanine: { floor: '2NP', pos: [-3.8, 6.2, 7.8], tgt: [1.2, 1.8, 3.0], light: [1.2, 3.3, 3.0] },
-  master: { floor: '2NP', pos: [0.4, 7.0, 8.6], tgt: [4.0, 1.6, 3.0], light: [4.0, 3.3, 3.0] },
-  bath: { floor: '2NP', pos: [2.2, 7.8, 3.4], tgt: [4.3, 1.6, -1.1], light: [4.3, 3.3, -1.1] },
-  green: { floor: '2NP', pos: [1.2, 7.6, 0.6], tgt: [4.3, 1.6, -4.1], light: [4.3, 3.3, -4.1] },
-  study: { floor: '2NP', pos: [-1.0, 7.4, 1.2], tgt: [1.6, 1.6, -3.7], light: [1.6, 3.3, -3.7] },
-  garage: { floor: 'garage', pos: [4.8, 5.2, 10.6], tgt: [2.9, -0.1, 1.2], light: [2.9, 1.1, 1.5] },
-  patio: { floor: 'ext', pos: [1.4, 3.0, -13.4], tgt: [-3.2, 1.0, -7.8], light: [-3.2, 2.2, -7.8] },
+  exterior: { floor: 'ext', pos: [12.5, 9.5, 16.5], tgt: [0.5, 1.8, 1.0] },
+  balcony: { floor: 'ext', pos: [3.2, 4.8, 13.8], tgt: [2.6, 2.2, 6.4], light: [1.8, 3.2, 6.9] },
+  living: { floor: '1NP', pos: [2.6, 6.4, 3.4], tgt: [-2.8, 0.6, -3.0], light: [-2.6, 2.3, -3.3] },
+  kitchen: { floor: '1NP', pos: [1.2, 6.0, 9.4], tgt: [-4.1, 0.7, 2.6], light: [-4.1, 2.2, 2.4] },
+  mezzanine: { floor: '2NP', pos: [-3.4, 6.6, 0.6], tgt: [1.2, 2.0, -3.1], light: [1.2, 3.3, -3.1] },
+  master: { floor: '2NP', pos: [0.6, 7.4, 3.4], tgt: [4.1, 1.9, -3.5], light: [4.1, 3.3, -3.6] },
+  bath: { floor: '2NP', pos: [0.8, 7.0, 5.2], tgt: [4.7, 1.9, -0.1], light: [4.7, 3.3, -0.1] },
+  green: { floor: '2NP', pos: [-1.2, 7.0, -3.4], tgt: [1.4, 1.9, 3.7], light: [1.4, 3.3, 3.7] },
+  study: { floor: '2NP', pos: [1.8, 7.4, -1.8], tgt: [4.2, 1.9, 3.7], light: [4.2, 3.3, 3.7] },
+  garage: { floor: 'garage', pos: [9.0, 4.8, 8.8], tgt: [2.85, -0.4, 1.8], light: [2.85, 0.8, 1.8] },
+  patio: { floor: 'ext', pos: [-14.5, 4.4, -5.5], tgt: [-6.8, 0.8, 0.2], light: [-7.0, 2.2, 0.0] },
 };
 const FLOOR_DEFAULT = { ext: 'exterior', '2NP': 'master', '1NP': 'living', garage: 'garage' };
 let fly = null;
@@ -383,6 +368,7 @@ const ctx = {
 
 function setFloor(f, { fly: doFly = true, room, instant = false } = {}) {
   if (!ctx.cutaway) return;
+  f = FLOOR_ALIAS[f] || f;
   ctx.cutaway.setFloor(f, instant);
   document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === f));
   const key = room || (ROOMS[app.currentRoom] && ROOMS[app.currentRoom].floor === f ? app.currentRoom : FLOOR_DEFAULT[f]);
@@ -394,6 +380,7 @@ function jumpToRoom(name, fromFloor = false, instant = false) {
   app.currentRoom = name;
   if (!fromFloor && ctx.cutaway.floor !== r.floor) { ctx.cutaway.setFloor(r.floor, instant); document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === r.floor)); ctx.onFloorChange && ctx.onFloorChange(r.floor); }
   document.querySelectorAll('#roomBar button').forEach((b) => b.classList.toggle('is-active', b.dataset.room === name));
+  if (camera.fov !== 38) { camera.fov = 38; camera.updateProjectionMatrix(); }
   flyTo(r.pos, r.tgt, 1.25, instant);
   ctx.onRoomChange && ctx.onRoomChange(name);
   const btn = document.querySelector(`#roomBar [data-room="${name}"]`);
@@ -436,7 +423,7 @@ function frame(now) {
 }
 
 // ------------------------------------------------------------------ debug hook
-window.__APP_DEBUG__ = {
+const debugApi = {
   get render() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
   get drawCalls() { return renderer.info.render.calls; },
   get triangles() { return renderer.info.render.triangles; },
@@ -448,6 +435,14 @@ window.__APP_DEBUG__ = {
   get stats() { return { pruned: stats.pruned, info: { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } }; },
   textureAnisoAudit,
   setFloor: (f, instant = false) => setFloor(f, { instant }),
+  // exact camera placement for photo-match / plan verification (does not fly, does not change the floor)
+  setView({ pos, target, fov = 38 }) {
+    fly = null; camera.fov = fov; camera.updateProjectionMatrix();
+    camera.position.set(...pos); controls.target.set(...target); controls.update(); controls.target.clamp(TARGET_MIN, TARGET_MAX);
+    markShadows();
+  },
+  setCutawayEnabled: (on) => { ctx.cutaway.setCutawayEnabled(on); markShadows(); },
+  setInteriorFullView: (on) => { ctx.cutaway.setInteriorFullView(on); markShadows(); },
   jumpToRoom: (r, instant = false) => jumpToRoom(r, false, instant),
   setPreset: (p, instant = false) => ctx.devices && ctx.devices.setPreset(p, instant),
   getStats() {
@@ -461,6 +456,8 @@ window.__APP_DEBUG__ = {
   get ready() { return running; },
   ctx,
 };
+window.__APP_DEBUG__ = debugApi;
+window.__APP__ = debugApi; // alias used by the LiDAR-match verification (setInteriorFullView / setCutawayEnabled / setView)
 
 // ------------------------------------------------------------------ boot
 async function boot() {
