@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>Rodinný dům Hošťálková · Smart Home 3D</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b0d'/%3E%3Cpath d='M12 32 32 14l20 18v18H38V38H26v12H12z' fill='%23ffb45a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="3D model of the house"></canvas>
+
+<div id="loader" role="status" aria-live="polite">
+  <div class="loader-card">
+    <div class="loader-title">Rodinný dům Hošťálková</div>
+    <div class="loader-bar"><i id="loaderBar"></i></div>
+    <div class="loader-text" id="loaderText">Načítání · Loading…</div>
+  </div>
+</div>
+
+<header class="hud-top">
+  <div id="telemetry" class="pill" aria-live="polite">
+    <span class="pulse" aria-hidden="true"></span>
+    <b>Rodinný dům Hošťálková</b>
+    <span class="sep">·</span><span id="tOn">0 of 16 on</span>
+    <span class="sep">·</span><span id="tTemp">21.0°C</span>
+    <span class="sep">·</span><span id="tKw">0.20 kW</span>
+  </div>
+
+  <nav class="top-right" aria-label="View controls">
+    <div id="floorSwitch" class="seg" role="group" aria-label="Floor">
+      <button type="button" data-floor="ext" class="is-active">Exterior</button>
+      <button type="button" data-floor="2NP">2NP</button>
+      <button type="button" data-floor="1NP">1NP</button>
+      <button type="button" data-floor="garage">Garage</button>
+    </div>
+    <button type="button" id="btnPins" class="chip is-active" aria-pressed="true">Pins</button>
+    <button type="button" id="btnControls" class="chip" aria-expanded="false" aria-controls="drawer">Controls</button>
+  </nav>
+</header>
+
+<div id="pinLayer" aria-label="Smart device pins"></div>
+
+<section id="deviceCard" class="card" aria-live="polite" hidden>
+  <header>
+    <div>
+      <div class="card-room" id="cardRoom"></div>
+      <h2 id="cardName"></h2>
+    </div>
+    <button type="button" id="cardClose" class="icon-btn" aria-label="Close">×</button>
+  </header>
+  <div class="card-body">
+    <button type="button" id="cardToggle" class="switch" role="switch" aria-checked="false"><i></i></button>
+    <div class="card-state" id="cardState">Off</div>
+  </div>
+  <label class="card-slider" id="cardSliderWrap">
+    <span id="cardSliderLabel">Brightness</span>
+    <input type="range" id="cardSlider" min="0" max="100" value="80">
+    <output id="cardSliderOut">80%</output>
+  </label>
+  <div class="card-actions" id="cardActions"></div>
+</section>
+
+<footer class="hud-bottom">
+  <nav id="roomBar" class="rail" aria-label="Rooms">
+    <button type="button" data-room="exterior" class="is-active">Exterior</button>
+    <button type="button" data-room="balcony">Balcony</button>
+    <button type="button" data-room="living">Living</button>
+    <button type="button" data-room="kitchen">Kitchen</button>
+    <button type="button" data-room="mezzanine">Mezzanine</button>
+    <button type="button" data-room="master">Master</button>
+    <button type="button" data-room="bath">Bath</button>
+    <button type="button" data-room="green">Green</button>
+    <button type="button" data-room="study">Study</button>
+    <button type="button" data-room="garage">Garage</button>
+    <button type="button" data-room="patio">Patio</button>
+  </nav>
+  <nav id="presetDock" class="dock" aria-label="Scenes">
+    <button type="button" data-preset="morning">Morning</button>
+    <button type="button" data-preset="day" class="is-active">Day</button>
+    <button type="button" data-preset="dinner">Dinner</button>
+    <button type="button" data-preset="evening">Evening</button>
+    <button type="button" data-preset="movie">Movie</button>
+    <button type="button" data-preset="away">Away</button>
+  </nav>
+</footer>
+
+<aside id="drawer" class="drawer" aria-label="Controls" aria-hidden="true">
+  <header>
+    <h2>Controls</h2>
+    <button type="button" id="drawerClose" class="icon-btn" aria-label="Close controls">×</button>
+  </header>
+  <div class="drawer-scroll">
+    <section>
+      <h3>Whole house</h3>
+      <div class="row-btns">
+        <button type="button" id="allOff" class="chip">All lights off</button>
+        <button type="button" id="allOn" class="chip">All lights on</button>
+      </div>
+    </section>
+    <section>
+      <h3>View</h3>
+      <label class="line"><span>Auto-rotate</span><button type="button" id="optRotate" class="switch" role="switch" aria-checked="false"><i></i></button></label>
+      <label class="line"><span>Device pins</span><button type="button" id="optPins" class="switch is-on" role="switch" aria-checked="true"><i></i></button></label>
+      <label class="line"><span>Shadows</span><button type="button" id="optShadows" class="switch is-on" role="switch" aria-checked="true"><i></i></button></label>
+    </section>
+    <section>
+      <h3>Devices</h3>
+      <ul id="deviceList" class="dev-list"></ul>
+    </section>
+  </div>
+</aside>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
