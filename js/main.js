@@ -4,12 +4,19 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { createCutaway, FLOOR_ALIAS } from './cutaway.js';
 import { buildFurnishing } from './furnishing.js';
 import { createDevices } from './devices.js';
 import { terrainY, LIDAR_RECT } from './terrain.js';
+import { createMaterialsV4 } from './materials_v4.js';
+import { createStudio, STUDIO_THEMES } from './studio.js';
 
 // ------------------------------------------------------------------ error capture
 const errors = [];
@@ -41,6 +48,13 @@ const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
+const fallbackEnv = scene.environment; // replaced by the Poly Haven HDRIs once loaded
+const envMaps = { sky: fallbackEnv, studio: fallbackEnv };
+async function loadHDRIs() {
+  const rl = new RGBELoader(manager);
+  const load = (url) => new Promise((res, rej) => rl.load(url, (t) => { const r = pmrem.fromEquirectangular(t).texture; t.dispose(); res(r); }, undefined, (e) => rej(new Error('hdr ' + url))));
+  [envMaps.studio, envMaps.sky] = await Promise.all([load('textures/env/studio_warm_1k.hdr'), load('textures/env/sun_day_1k.hdr')]);
+}
 scene.fog = new THREE.Fog(0xcfd9d8, 90, 330);
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.35, 350);
@@ -48,6 +62,12 @@ camera.position.set(12.5, 9.5, 16.5);
 const controls = new OrbitControls(camera, canvas);
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.075, rotateSpeed: 0.65, zoomSpeed: 0.8, panSpeed: 0.6, minDistance: 1.8, maxDistance: 70, maxPolarAngle: Math.PI * 0.49, screenSpacePanning: false });
 controls.target.set(0.5, 1.8, 1.0);
+// post: RenderPass -> restrained bloom (only emissive lamps / embers / hot highlights) -> OutputPass (ACES + sRGB)
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1280, 800), 0.18, 0.35, 1.05);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
 const TARGET_MIN = new THREE.Vector3(-16, -2.5, -20), TARGET_MAX = new THREE.Vector3(16, 8, 18);
 
 // ------------------------------------------------------------------ texture utilities
@@ -166,24 +186,28 @@ function mergeModelByMaterial(root) {
   return out;
 }
 
+const V4_MODELS = new Set(['modern_arm_chair_01', 'mid_century_lounge_chair', 'potted_plant_01', 'pachira_aquatica_01', 'calathea_orbifolia_01', 'side_table_01', 'modern_coffee_table_01', 'throw_pillows_01', 'dining_chair_02', 'ceramic_vase_02']);
 const modelCache = new Map();
 const stats = { pruned: 0 };
-async function loadModel(name) {
-  if (modelCache.has(name)) return modelCache.get(name);
+async function loadModel(name, keep = null) {
+  const ck = name + '|' + (keep || '');
+  if (modelCache.has(ck)) return modelCache.get(ck);
   const p = (async () => {
-    const gltf = await loadGLB(`models/optimized/${name}.glb`);
+    const gltf = await loadGLB(`${V4_MODELS.has(name) ? 'models/v4/' : 'models/optimized/'}${name}.glb`);
     const root = gltf.scene;
+    if (keep) { const re = new RegExp(keep); const drop = []; root.traverse((o) => { if (o.isMesh && !re.test(o.name)) drop.push(o); }); drop.forEach((o) => o.parent.remove(o)); }   // catalogue models: keep one variant
     root.traverse((o) => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(liteMaterial) : liteMaterial(o.material); o.castShadow = false; o.receiveShadow = false; } });
     stats.pruned += pruneMicroMeshes(root);
     const merged = mergeModelByMaterial(root);
     sanitizeTextures(merged);
     return merged;
   })();
-  modelCache.set(name, p);
+  modelCache.set(ck, p);
   return p;
 }
 
 // ------------------------------------------------------------------ sky, light rig, scenery
+let studio = null;
 const SKY_R = 300;
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
@@ -218,7 +242,9 @@ scene.add(hemi);
 const roomLight = new THREE.PointLight(0xffc27a, 0, 9, 2);
 const fireLight = new THREE.PointLight(0xff7a2a, 0, 7, 2);
 const accentLight = new THREE.PointLight(0x9bbcff, 0, 7, 2);
-scene.add(roomLight, fireLight, accentLight);
+const hearthLight = new THREE.PointLight(0xff7a2a, 0, 6.5, 2);   // warm light inside the Corten firebox
+hearthLight.position.set(-5.12, 0.78, -3.75);
+scene.add(roomLight, fireLight, accentLight, hearthLight);
 
 // rolling Wallachian hills (no peaks) --------------------------------------------------
 const hn = (x, z) => 0.5 + 0.5 * (0.55 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 - 0.4) + 0.3 * Math.sin(x * 0.047 - z * 0.039 + 2.0) + 0.15 * Math.sin(z * 0.083 + x * 0.061));
@@ -265,37 +291,89 @@ function buildHills() {
 let rngS = 7; const rnd = () => { rngS = (rngS * 16807) % 2147483647; return (rngS - 1) / 2147483646; };
 function buildFoliage() {
   const group = new THREE.Group(); group.name = 'Foliage';
-  const mats = { leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }) };
-  // layered conifer: trunk + 4 tiers of 8-sided cones (~60 tris)
-  const spruce = mergeGeometries([
-    new THREE.CylinderGeometry(0.1, 0.14, 0.9, 5, 1, true).translate(0, 0.2, 0),
-    new THREE.ConeGeometry(1.0, 1.3, 8, 1, true).translate(0, 1.2, 0),
-    new THREE.ConeGeometry(0.8, 1.2, 8, 1, true).translate(0, 1.95, 0),
-    new THREE.ConeGeometry(0.58, 1.1, 8, 1, true).translate(0, 2.65, 0),
-    new THREE.ConeGeometry(0.34, 0.9, 8, 1, true).translate(0, 3.25, 0),
-  ].map((g) => normalizeForMerge(g.index ? g.toNonIndexed() : g)));
-  const cypress = new THREE.ConeGeometry(0.42, 4.2, 6, 1, true).translate(0, 2.1, 0);
-  const thuja = new THREE.IcosahedronGeometry(0.5, 0).scale(0.62, 1.7, 0.62).translate(0, 0.85, 0);
-  const shrub = new THREE.IcosahedronGeometry(0.5, 1).scale(1, 0.72, 1).translate(0, 0.3, 0);
-  const place = (geo, n, gen, name) => {
-    const im = new THREE.InstancedMesh(geo, mats.leaf, n); im.name = name; im.frustumCulled = false;
+  const mats = { leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
+    canopy: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true }), bark: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }) };
+  // organic conifer: trunk + 5 tiers, each tier a cluster of 3-4 jittered, noise-displaced soft cones (smooth normals, per-cluster green variation) — no hard stacked-cone silhouette
+  let cs = 11; const cr = () => { cs = (cs * 16807) % 2147483647; return (cs - 1) / 2147483646; };
+  const crown = (r, h, x, y, z, shade) => {
+    const g = new THREE.ConeGeometry(r, h, 11, 3, true); const p = g.attributes.position, col = new Float32Array(p.count * 3), ph = cr() * 6.28;
+    for (let i = 0; i < p.count; i++) {
+      const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), t = py / h + 0.5, ang = Math.atan2(pz, px);
+      const k = 1 + 0.16 * Math.sin(ang * 3 + ph + py * 2.1) + 0.1 * Math.sin(ang * 7 + ph * 2) - 0.1 * (1 - t) * Math.cos(ang * 5 + ph);   // droopy, ragged bough edge
+      p.setXYZ(i, px * k + x, py + y - 0.12 * (1 - t) * (1 - t) * Math.abs(Math.sin(ang * 2 + ph)), pz * k + z);
+      const v = shade * (0.55 + 0.55 * t) * (0.94 + 0.12 * Math.sin(ang * 4 + ph));
+      col[i * 3] = v * 0.92; col[i * 3 + 1] = v * (1.0 + 0.1 * t); col[i * 3 + 2] = v * 0.8;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const ng = g.toNonIndexed(); ng.computeVertexNormals();
+    for (const n of Object.keys(ng.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv' && n !== 'color') ng.deleteAttribute(n);
+    return ng;
+  };
+  const spruceParts = [(() => { const t = new THREE.CylinderGeometry(0.1, 0.14, 0.9, 5, 1, true).translate(0, 0.2, 0).toNonIndexed(); const n = t.attributes.position.count, c = new Float32Array(n * 3).fill(0.3); t.setAttribute('color', new THREE.BufferAttribute(c, 3)); return t; })()];
+  for (const [r, h, y, nc] of [[1.0, 1.3, 1.2, 4], [0.8, 1.2, 1.95, 4], [0.58, 1.1, 2.65, 3], [0.36, 0.9, 3.25, 2], [0.2, 0.7, 3.8, 1]]) {
+    for (let c = 0; c < nc; c++) { const a = cr() * 6.28, d = nc === 1 ? 0 : r * (0.18 + 0.2 * cr()); spruceParts.push(crown(r * (nc === 1 ? 1 : 0.72 + 0.2 * cr()), h * (0.9 + 0.2 * cr()), Math.cos(a) * d, y + (cr() - 0.5) * 0.18, Math.sin(a) * d, 0.7 + 0.5 * cr())); }
+  }
+  const spruce = mergeGeometries(spruceParts.map((g) => { for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv' && n !== 'color') g.deleteAttribute(n); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; }));
+  const flat = (g) => normalizeForMerge(g.index ? g.toNonIndexed() : g);
+  const lump = (r, x, y, z, sy = 0.8, det = 1) => flat(new THREE.IcosahedronGeometry(r, det).scale(1, sy, 1).translate(x, y, z));
+  // sculpted slender cypress: trunk + 5 staggered, slightly offset flame-shaped tiers
+  const cypress = mergeGeometries([
+    flat(new THREE.CylinderGeometry(0.05, 0.08, 0.7, 5).translate(0, 0.35, 0)),
+    ...[[0.46, 1.2, 0.0, 0.0], [0.4, 1.2, 0.9, 0.03], [0.34, 1.1, 1.8, -0.03], [0.27, 1.0, 2.6, 0.02], [0.18, 0.9, 3.3, 0]].map(([r, h, y, o]) => flat(new THREE.ConeGeometry(r, h, 7, 1, true).translate(o, y + h / 2 + 0.3, 0))),
+  ]);
+  // thuja: 3 stacked organic lobes
+  const thuja = mergeGeometries([lump(0.34, 0, 0.35, 0, 1.0, 1), lump(0.28, 0.03, 0.85, -0.02, 1.2, 1), lump(0.19, -0.02, 1.35, 0.02, 1.3, 1)]);
+  // shrub: cluster of lumps
+  const shrub = mergeGeometries([lump(0.42, 0, 0.28, 0, 0.7), lump(0.3, 0.35, 0.22, 0.12, 0.7), lump(0.28, -0.33, 0.22, -0.1, 0.7), lump(0.26, 0.08, 0.2, 0.36, 0.7), lump(0.24, -0.1, 0.45, -0.2, 0.8)]);
+  // broadleaf tree: bark trunk + forked limbs (own bark material) and a smooth multi-tier organic canopy (high-detail noise-displaced lobes,
+  // smooth normals, vertex colour gradient dark underside -> sunlit crown) — no faceted flat-shaded low-poly blocks
+  const bark = mergeGeometries([
+    new THREE.CylinderGeometry(0.1, 0.19, 2.1, 10).translate(0, 1.05, 0),
+    new THREE.CylinderGeometry(0.04, 0.08, 1.2, 8).rotateZ(0.6).translate(-0.3, 2.3, 0),
+    new THREE.CylinderGeometry(0.04, 0.08, 1.1, 8).rotateZ(-0.55).translate(0.3, 2.3, 0.05),
+    new THREE.CylinderGeometry(0.03, 0.06, 0.9, 6).rotateX(0.7).translate(0, 2.5, 0.35),
+  ].map((g) => normalizeForMerge(g)));
+  const blob = (r, x, y, z, sy, seed) => {
+    const g = new THREE.IcosahedronGeometry(r, 3).scale(1, sy, 1);
+    const p = g.attributes.position, col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
+      const n = Math.sin(px * 3.1 + seed) * Math.cos(pz * 2.7 + seed * 1.7) * 0.5 + Math.sin(py * 4.3 + seed * 2.3) * 0.5;
+      const k = 1 + 0.10 * n; p.setXYZ(i, px * k + x, py * k + y, pz * k + z);
+      const t = Math.min(1, Math.max(0, (py / (r * sy) + 1) / 2)), v = 0.58 + 0.5 * t + 0.07 * n;
+      col[i * 3] = v; col[i * 3 + 1] = v * (0.96 + 0.08 * t); col[i * 3 + 2] = v * 0.9;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+    const ng = g.toNonIndexed(); ng.computeVertexNormals();
+    for (const n of Object.keys(ng.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv' && n !== 'color') ng.deleteAttribute(n);
+    return ng;
+  };
+  const canopy = mergeGeometries([
+    blob(1.0, 0, 3.0, 0, 0.78, 1), blob(0.8, -0.9, 2.7, 0.2, 0.78, 2), blob(0.75, 0.85, 2.8, -0.2, 0.78, 3), blob(0.7, 0.1, 2.6, 0.85, 0.74, 4),
+    blob(0.66, -0.1, 2.7, -0.8, 0.74, 5), blob(0.72, -0.3, 3.65, 0.2, 0.8, 6), blob(0.56, 0.5, 3.55, -0.3, 0.8, 7), blob(0.5, 0.7, 3.2, 0.7, 0.8, 8), blob(0.45, -0.7, 3.3, -0.6, 0.8, 9),
+  ]);
+  const barkTrunkOnly = bark;
+  const place = (geo, n, gen, name, opt = {}) => {
+    const im = new THREE.InstancedMesh(geo, opt.mat || mats.leaf, n); im.name = name; im.frustumCulled = false;
+    const trunk = opt.trunk ? new THREE.InstancedMesh(opt.trunk, opt.trunkMat, n) : null; if (trunk) { trunk.name = name + 'Bark'; trunk.frustumCulled = false; }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const o = gen(i);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28);
-      m4.compose(p.set(o.x, o.y, o.z), q, s.set(o.s, o.sy || o.s, o.s)); im.setMatrixAt(i, m4);
+      m4.compose(p.set(o.x, o.y, o.z), q, s.set(o.s, o.sy || o.s, o.s)); im.setMatrixAt(i, m4); if (trunk) trunk.setMatrixAt(i, m4);
       im.setColorAt(i, col.setHSL(o.h, o.sat || 0.5, o.l));
     }
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    group.add(im);
+    group.add(im); if (trunk) { trunk.instanceMatrix.needsUpdate = true; group.add(trunk); }
   };
   const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -19 && x < 19 && z > -19 && z < 26)) return [x, z]; } };
-  place(spruce, 150, () => { const [x, z] = ring(22, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces');
+  place(spruce, 150, () => { const [x, z] = ring(22, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces', { mat: mats.canopy });
   place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: groundY(x, z) - 0.1, z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
   // thuja hedges flanking the paver driveway (X -3.2..6.6, Z 5.95..15.5)
   place(thuja, 24, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); const hx = side ? 7.0 : -3.65, hz = 8.0 + k * 0.58;
     return { x: hx, y: groundY(hx, hz) - 0.05, z: hz, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
   place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -12 + rnd() * 4; z = 7 + rnd() * 9; } else if (f === 1) { x = 9 + rnd() * 5; z = 0 + rnd() * 14; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
+  place(canopy, 16, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -17 + rnd() * 2.5; z = 11 + rnd() * 6; } else if (f === 1) { x = 11 + rnd() * 5; z = 2 + rnd() * 12; } else { x = -14 + rnd() * 28; z = -17 - rnd() * 4; } return { x, y: groundY(x, z) - 0.08, z, s: 0.9 + rnd() * 0.7, h: 0.24 + rnd() * 0.09, sat: 0.45, l: 0.34 + rnd() * 0.1 }; }, 'BroadleafTrees', { mat: mats.canopy, trunk: barkTrunkOnly, trunkMat: mats.bark });
   return group;
 }
 // seamless yard: sub-ground plane (no sky/void ever shows through), embankments over the lawn steps, stone curbs
@@ -309,8 +387,8 @@ function buildYardExtras() {
 scene.add(buildHills(), buildYardExtras(), buildFoliage());
 
 // ------------------------------------------------------------------ environment animation (sky / sun / exposure)
-const envKeys = ['sunAz', 'sunEl', 'sunInt', 'hemiInt', 'envInt', 'exposure', 'fogNear'];
-const envState = { sunAz: 0.9, sunEl: 0.9, sunInt: 2.4, hemiInt: 0.4, envInt: 0.55, exposure: 1, fogNear: 70,
+const envKeys = ['sunAz', 'sunEl', 'sunInt', 'hemiInt', 'envInt', 'exposure', 'fogNear', 'lmInt', 'aoInt', 'hearth'];
+const envState = { sunAz: 0.9, sunEl: 0.9, sunInt: 2.4, hemiInt: 0.4, envInt: 0.55, exposure: 1, fogNear: 70, lmInt: 1.15, aoInt: 0.75, hearth: 0.25,
   sunCol: new THREE.Color(0xfff1dc), top: new THREE.Color(0x4f86c6), mid: new THREE.Color(0x9ec4e6), hor: new THREE.Color(0xdfe8e4), hemiSky: new THREE.Color(0xcfe3ff), hemiGnd: new THREE.Color(0x3b4a2c) };
 const envTarget = { ...envState };
 for (const k of ['sunCol', 'top', 'mid', 'hor', 'hemiSky', 'hemiGnd']) envTarget[k] = envState[k].clone();
@@ -321,15 +399,20 @@ function setEnvironment(e, immediate = false) {
   envMoving = true; markShadows();
   if (immediate) stepEnv(10);
 }
+const _warmSun = new THREE.Color(0xfff2dc);
 function applyEnv() {
   const s = envState, cp = Math.cos(s.sunEl);
   sun.position.set(Math.sin(s.sunAz) * cp, Math.sin(s.sunEl), Math.cos(s.sunAz) * cp).multiplyScalar(90);
-  sun.color.copy(s.sunCol); sun.intensity = s.sunInt;
+  // Day Studio: warmer key sun (#fff2dc), 5% lower exposure, richer AO -> golden sunlit cutaway rooms with crisp soft corner shadows
+  const dayStudio = !!(studio && studio.active && s.sunInt > 1.5);
+  sun.color.copy(s.sunCol); if (dayStudio) sun.color.lerp(_warmSun, 0.7); sun.intensity = s.sunInt;
   hemi.color.copy(s.hemiSky); hemi.groundColor.copy(s.hemiGnd); hemi.intensity = s.hemiInt;
-  scene.environmentIntensity = s.envInt; renderer.toneMappingExposure = s.exposure;
+  scene.environmentIntensity = s.envInt; const expo = s.exposure * (dayStudio ? 0.95 : 1); renderer.toneMappingExposure = expo;
   skyMat.uniforms.cTop.value.copy(s.top); skyMat.uniforms.cMid.value.copy(s.mid); skyMat.uniforms.cHor.value.copy(s.hor);
   skyMat.uniforms.sunDir.value.copy(sun.position).normalize(); skyMat.uniforms.sunCol.value.copy(s.sunCol).multiplyScalar(s.sunEl > 0 ? 1 : 0.2);
-  scene.fog.color.copy(s.hor); scene.fog.near = s.fogNear;
+  scene.fog.color.copy(s.hor); scene.fog.near = studio && studio.active ? 1e5 : s.fogNear; scene.fog.far = studio && studio.active ? 2e5 : 330;
+  if (ctx.materialsV4) ctx.materialsV4.setIntensity({ lightMap: s.lmInt, aoMap: dayStudio ? Math.max(s.aoInt, 1.12) : s.aoInt });
+  if (studio) studio.setExposure(expo);
   sun.visible = s.sunInt > 0.02;
 }
 function stepEnv(dt) {
@@ -341,7 +424,7 @@ function stepEnv(dt) {
   applyEnv();
   if (d < 0.002) { envMoving = false; for (const key of envKeys) envState[key] = envTarget[key]; applyEnv(); markShadows(); }
 }
-applyEnv();
+// (initial applyEnv() runs after ctx is created, below)
 
 // ------------------------------------------------------------------ shadow bookkeeping
 let shadowDirty = true;
@@ -377,6 +460,8 @@ const ctx = {
   markShadows, setEnvironment, flyTo, app, $, pushErr,
 };
 
+applyEnv();
+
 function setFloor(f, { fly: doFly = true, room, instant = false } = {}) {
   if (!ctx.cutaway) return;
   f = FLOOR_ALIAS[f] || f;
@@ -405,6 +490,8 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+  if (studio) studio.resize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
 }
 window.addEventListener('resize', resize);
 resize();
@@ -430,7 +517,9 @@ function frame(now) {
   if (ctx.devices) ctx.devices.update(dt, simTime);
   if (ctx.cutaway && ctx.cutaway.door.moving) markShadows();
   if (shadowDirty && running) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  renderer.render(scene, camera);
+  if (studio) studio.update(dt);
+  if (ctx.emberMats) { const k = 0.8 + 0.2 * Math.sin(simTime * 5.3) + 0.08 * Math.sin(simTime * 13.1); for (const m of ctx.emberMats) m.emissiveIntensity = 6 * k; }
+  composer.render(dt);
 }
 
 // ------------------------------------------------------------------ debug hook
@@ -455,6 +544,7 @@ const debugApi = {
   setCutawayEnabled: (on) => { ctx.cutaway.setCutawayEnabled(on); markShadows(); },
   setInteriorFullView: (on) => { ctx.cutaway.setInteriorFullView(on); markShadows(); },
   jumpToRoom: (r, instant = false) => jumpToRoom(r, false, instant),
+  setStudioTheme: (t) => studio && studio.setTheme(t),
   setPreset: (p, instant = false) => ctx.devices && ctx.devices.setPreset(p, instant),
   getStats() {
     let lights = 0, casters = 0;
@@ -470,22 +560,44 @@ const debugApi = {
 window.__APP_DEBUG__ = debugApi;
 window.__APP__ = debugApi; // alias used by the LiDAR-match verification (setInteriorFullView / setCutawayEnabled / setView)
 
+// ------------------------------------------------------------------ Studio backdrop UI (Warm / Slate toggle)
+function studioUI() {
+  const apply = (t) => {
+    studio.setTheme(t);
+    document.querySelectorAll('#studioSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.studio === t));
+    const chip = $('#btnStudio'); if (chip) { chip.textContent = STUDIO_THEMES[t].label; chip.setAttribute('aria-pressed', t === 'slate' ? 'true' : 'false'); }
+  };
+  document.querySelectorAll('#studioSwitch button').forEach((b) => b.addEventListener('click', () => apply(b.dataset.studio)));
+  const chip = $('#btnStudio'); if (chip) chip.addEventListener('click', () => apply(studio.theme === 'warm' ? 'slate' : 'warm'));
+  apply('warm');
+}
+
 // ------------------------------------------------------------------ boot
 async function boot() {
   try {
     setProgress(0.05, 'Načítání domu · Loading house…');
-    const shell = await loadGLB('family_home.glb');
+    const mv4 = createMaterialsV4({ renderer, anisotropy: ANISO, manager });
+    const [shell] = await Promise.all([loadGLB('family_home.glb'), mv4.load(), loadHDRIs()]);
+    ctx.materialsV4 = mv4;
+    mv4.upgradeScene(shell.scene);
+    mv4.setIntensity({ lightMap: envState.lmInt, aoMap: envState.aoInt });
     setProgress(0.3, 'Skládání pater · Building floors…');
     sanitizeTextures(shell.scene);
     ctx.cutaway = createCutaway(ctx, shell.scene);
-    ctx.cutaway.on((ev) => { if (ev === 'start' || ev === 'end' || ev === 'door' || ev === 'doorStart') markShadows(); });
+    studio = createStudio({ scene, renderer, camera, sky, hideInStudio: scene.children.filter((o) => ['WallachianHills', 'YardExtras', 'Foliage'].includes(o.name)), skyEnv: envMaps.sky, studioEnv: envMaps.studio, cutaway: ctx.cutaway });
+    ctx.studio = studio; studio.addSlabEdges(shell.scene); studio.resize(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio());
+    scene.environment = envMaps.sky;
+    ctx.cutaway.on((ev, fl) => { if (ev === 'start' || ev === 'end' || ev === 'door' || ev === 'doorStart') markShadows(); if (ev === 'end' && typeof fl === 'string') { studio.setMode(fl); applyEnv(); } });
+    studioUI();
     sanitizeTextures(scene);
     setProgress(0.4, 'Zařizování · Furnishing…');
     ctx.fx = await buildFurnishing(ctx, (p) => setProgress(0.4 + 0.5 * p));
+    ctx.emberMats = []; scene.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'Fireplace_Ember_Glow' && !ctx.emberMats.includes(o.material)) ctx.emberMats.push(o.material); });
     ctx.devices = createDevices(ctx);
     sanitizeTextures(scene);
     setProgress(0.95, 'Příprava · Finalising…');
     ctx.cutaway.setFloor('ext', true);
+    studio.setMode('ext');
     ctx.devices.setPreset('day', true);
     ctx.devices.bindUI();
     renderer.compile(scene, camera);

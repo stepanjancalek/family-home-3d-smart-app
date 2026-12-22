@@ -59,17 +59,17 @@ export function createDevices(ctx) {
   // ------------------------------------------------------------ scene presets
   const c = (h) => h;
   const PRESETS = {
-    morning: { env: { sunAz: 1.25, sunEl: 0.28, sunInt: 2.1, sunCol: 0xffcf9a, hemiInt: 0.38, envInt: 0.5, exposure: 1.0, top: 0x6f97cf, mid: 0xf1c7a2, hor: 0xffdcc0, hemiSky: 0xffe2c8, hemiGnd: 0x4a5a34, fogNear: 55 },
+    morning: { env: { lmInt: 1.15, aoInt: 0.75, sunAz: 1.25, sunEl: 0.28, sunInt: 2.1, sunCol: 0xffcf9a, hemiInt: 0.38, envInt: 0.5, exposure: 1.0, top: 0x6f97cf, mid: 0xf1c7a2, hor: 0xffdcc0, hemiSky: 0xffe2c8, hemiGnd: 0x4a5a34, fogNear: 55 },
       dev: { living: [1, 0.35], kitchenPendant: [1, 0.7], dining: [1, 0.4], bath: [1, 0.8], master: [0], mezz: [0], tv: [0], vacuum: [0], ac: [1, 0.5, 21.5], balcony: [0], garageDoor: [0], garageLight: [0], fire: [0], strings: [0], green: [0], study: [0] } },
-    day: { env: { sunAz: 0.75, sunEl: 0.95, sunInt: 2.9, sunCol: 0xfff0d6, hemiInt: 0.24, envInt: 0.5, exposure: 0.95, top: 0x3d7fd0, mid: 0x8fc0ee, hor: 0xd8e8f0, hemiSky: 0xcfe3ff, hemiGnd: 0x3b4a2c, fogNear: 95 },
+    day: { env: { lmInt: 1.15, aoInt: 1.05, sunAz: 0.75, sunEl: 0.95, sunInt: 3.0, sunCol: 0xffe6bd, hemiInt: 0.24, envInt: 0.5, exposure: 0.95, top: 0x3d7fd0, mid: 0x8fc0ee, hor: 0xd8e8f0, hemiSky: 0xcfe3ff, hemiGnd: 0x3b4a2c, fogNear: 95 },
       dev: { living: [0], kitchenPendant: [0], dining: [0], bath: [0], master: [0], mezz: [0], tv: [0], vacuum: [1], ac: [0, 0.3, 20], balcony: [0], garageDoor: [0], garageLight: [0], fire: [0], strings: [0], green: [0], study: [0] } },
-    dinner: { env: { sunAz: -1.05, sunEl: 0.07, sunInt: 0.7, sunCol: 0xff9548, hemiInt: 0.2, envInt: 0.22, exposure: 1.16, top: 0x241f4a, mid: 0xb8603f, hor: 0xff9a55, hemiSky: 0xffa070, hemiGnd: 0x2c2518, fogNear: 50 }, glass: 0.4,
+    dinner: { night: true, dusk: 0.5, env: { lmInt: 0.14, aoInt: 1.05, sunAz: -1.05, sunEl: 0.07, sunInt: 0.16, sunCol: 0xff9548, hemiInt: 0.07, envInt: 0.09, exposure: 0.95, top: 0x161e2e, mid: 0x2a2b3f, hor: 0x5a4036, hemiSky: 0xffa070, hemiGnd: 0x2c2518, fogNear: 50 }, glass: 0.5,
       dev: { living: [1, 0.18], kitchenPendant: [1, 0.5], dining: [1, 1], mezz: [1, 0.3], bath: [0], master: [0], tv: [0], vacuum: [0], ac: [1, 0.4, 21.5], balcony: [1, 0.8], strings: [1, 0.9], fire: [1], garageDoor: [0], garageLight: [0], green: [0], study: [0] } },
-    evening: { env: { sunAz: -0.5, sunEl: -0.04, sunInt: 0.0, sunCol: 0x6f7fd0, hemiInt: 0.14, envInt: 0.12, exposure: 1.3, top: 0x070c2c, mid: 0x1a2260, hor: 0x5a4a86, hemiSky: 0x5f6fc0, hemiGnd: 0x161a24, fogNear: 40 }, glass: 0.9,
+    evening: { night: true, dusk: 0.45, env: { lmInt: 0.10, aoInt: 1.05, sunAz: -0.5, sunEl: -0.04, sunInt: 0.0, sunCol: 0x6f7fd0, hemiInt: 0.05, envInt: 0.07, exposure: 0.95, top: 0x0b1020, mid: 0x161e2e, hor: 0x2a3146, hemiSky: 0x5f6fc0, hemiGnd: 0x161a24, fogNear: 40 }, glass: 0.9,
       dev: { living: [1, 0.8], kitchenPendant: [1, 0.6], dining: [1, 0.5], mezz: [1, 0.7], master: [1, 0.6], bath: [1, 0.5], green: [1, 0.5], study: [1, 0.6], balcony: [1, 1], strings: [1, 0.8], fire: [1], tv: [0], vacuum: [0], ac: [1, 0.5, 22], garageDoor: [0], garageLight: [0] } },
-    movie: { env: { sunAz: -0.4, sunEl: 0.55, sunInt: 0.22, sunCol: 0x7f96d0, hemiInt: 0.14, envInt: 0.12, exposure: 1.32, top: 0x05080f, mid: 0x0b1428, hor: 0x1b2540, hemiSky: 0x4f63a0, hemiGnd: 0x15181c, fogNear: 40 },
+    movie: { env: { lmInt: 0.15, aoInt: 0.9, sunAz: -0.4, sunEl: 0.55, sunInt: 0.22, sunCol: 0x7f96d0, hemiInt: 0.14, envInt: 0.12, exposure: 1.32, top: 0x05080f, mid: 0x0b1428, hor: 0x1b2540, hemiSky: 0x4f63a0, hemiGnd: 0x15181c, fogNear: 40 },
       dev: { living: [1, 0.08], tv: [1], mezz: [1, 0.15], kitchenPendant: [0], dining: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], vacuum: [0], ac: [1, 0.5, 22], garageDoor: [0], garageLight: [0] } },
-    away: { env: { sunAz: 0.4, sunEl: 0.8, sunInt: 1.25, sunCol: 0xe8eef5, hemiInt: 0.5, envInt: 0.55, exposure: 1.0, top: 0x7d8da0, mid: 0xa9b5c1, hor: 0xc6ced4, hemiSky: 0xd5dde6, hemiGnd: 0x3b4a2c, fogNear: 45 },
+    away: { env: { lmInt: 1.15, aoInt: 0.75, sunAz: 0.4, sunEl: 0.8, sunInt: 1.25, sunCol: 0xe8eef5, hemiInt: 0.5, envInt: 0.55, exposure: 1.0, top: 0x7d8da0, mid: 0xa9b5c1, hor: 0xc6ced4, hemiSky: 0xd5dde6, hemiGnd: 0x3b4a2c, fogNear: 45 },
       dev: { living: [0], kitchenPendant: [0], dining: [0], mezz: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], tv: [0], vacuum: [1], ac: [1, 0.15, 16], garageDoor: [0], garageLight: [0] } },
   };
   let currentPreset = 'day';
@@ -88,6 +88,8 @@ export function createDevices(ctx) {
     }
     ctx.setEnvironment({ ...p.env }, immediate);
     setGlassGlow(p.glass || 0);
+    if (ctx.studio) ctx.studio.setNight(!!p.night);
+    if (ctx.fx && ctx.fx.setDusk) ctx.fx.setDusk(p.dusk || 0);
     doc.querySelectorAll('#presetDock button').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === name));
     refreshAll(); return true;
   }

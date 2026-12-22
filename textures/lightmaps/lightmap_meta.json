@@ -1,0 +1,124 @@
+{
+ "tone_curve": "lm = 1 - exp(-s * irradiance_linear), then sRGB-encoded",
+ "s": 0.3600634968114791,
+ "interior_median": 0.798975944519043,
+ "percentiles": {
+  "p5": 0.0001,
+  "p25": 0.0131,
+  "p50": 0.6286,
+  "p75": 1.7684,
+  "p95": 9.698,
+  "p99": 13.7983
+ },
+ "uv_channel": 1,
+ "uv_name": "UVMap_Light",
+ "lm_res": 2048,
+ "ao_res": 1024,
+ "sun_elevation_deg": 38.0,
+ "sun_rotation_deg": -53.0,
+ "lm_colorspace": "sRGB",
+ "ao_colorspace": "raw (NoColorSpace)",
+ "stats": {
+  "lm_1np": {
+   "size": [
+    2048,
+    2048
+   ],
+   "mean": 0.2552,
+   "std": 0.3369,
+   "min": 0.0,
+   "max": 1.0,
+   "frac_black(<0.02)": 0.5408,
+   "frac_white(>0.98)": 0.0066,
+   "kb": 484.0
+  },
+  "ao_1np": {
+   "size": [
+    1024,
+    1024
+   ],
+   "mean": 0.2976,
+   "std": 0.3604,
+   "min": 0.0,
+   "max": 1.0,
+   "frac_black(<0.02)": 0.4629,
+   "frac_white(>0.98)": 0.0614,
+   "kb": 173.0
+  },
+  "lm_2np": {
+   "size": [
+    2048,
+    2048
+   ],
+   "mean": 0.2111,
+   "std": 0.2928,
+   "min": 0.0,
+   "max": 1.0,
+   "frac_black(<0.02)": 0.5925,
+   "frac_white(>0.98)": 0.0002,
+   "kb": 547.6
+  },
+  "ao_2np": {
+   "size": [
+    1024,
+    1024
+   ],
+   "mean": 0.2826,
+   "std": 0.3335,
+   "min": 0.0,
+   "max": 1.0,
+   "frac_black(<0.02)": 0.4507,
+   "frac_white(>0.98)": 0.038,
+   "kb": 183.7
+  },
+  "lm_ext": {
+   "size": [
+    2048,
+    2048
+   ],
+   "mean": 0.2423,
+   "std": 0.3509,
+   "min": 0.0,
+   "max": 1.0,
+   "frac_black(<0.02)": 0.5118,
+   "frac_white(>0.98)": 0.0865,
+   "kb": 692.5
+  },
+  "ao_ext": {
+   "size": [
+    1024,
+    1024
+   ],
+   "mean": 0.4501,
+   "std": 0.4142,
+   "min": 0.0,
+   "max": 1.0,
+   "frac_black(<0.02)": 0.3093,
+   "frac_white(>0.98)": 0.2069,
+   "kb": 293.8
+  }
+ },
+ "uv2": {
+  "1np": {
+   "in_0_1": true,
+   "uv_min": 0.0042424011044204235,
+   "uv_max": 0.9957575798034668,
+   "overlap_texels_at_1024": 0,
+   "coverage": 0.6679
+  },
+  "2np": {
+   "in_0_1": true,
+   "uv_min": 0.00423506461083889,
+   "uv_max": 0.9957649111747742,
+   "overlap_texels_at_1024": 0,
+   "coverage": 0.6451
+  },
+  "ext": {
+   "in_0_1": true,
+   "uv_min": 0.005044354125857353,
+   "uv_max": 0.9949555993080139,
+   "overlap_texels_at_1024": 0,
+   "coverage": 0.5174
+  }
+ }
+}

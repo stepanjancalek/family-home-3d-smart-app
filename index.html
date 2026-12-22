@@ -43,6 +43,7 @@
       <button type="button" data-floor="1NP">1NP</button>
       <button type="button" data-floor="garage">Garage</button>
     </div>
+    <button type="button" id="btnStudio" class="chip" aria-pressed="false" title="Studio backdrop for 1NP / 2NP / Garage views">Warm Studio</button>
     <button type="button" id="btnPins" class="chip is-active" aria-pressed="true">Pins</button>
     <button type="button" id="btnControls" class="chip" aria-expanded="false" aria-controls="drawer">Controls</button>
   </nav>
@@ -111,6 +112,9 @@
       <h3>View</h3>
       <label class="line"><span>Auto-rotate</span><button type="button" id="optRotate" class="switch" role="switch" aria-checked="false"><i></i></button></label>
       <label class="line"><span>Device pins</span><button type="button" id="optPins" class="switch is-on" role="switch" aria-checked="true"><i></i></button></label>
+      <div class="line" role="group" aria-label="Studio backdrop"><span>Studio backdrop</span>
+        <div id="studioSwitch" class="seg"><button type="button" data-studio="warm" class="is-active">Warm Studio</button><button type="button" data-studio="slate">Slate Studio</button></div>
+      </div>
       <label class="line"><span>Shadows</span><button type="button" id="optShadows" class="switch is-on" role="switch" aria-checked="true"><i></i></button></label>
     </section>
     <section>
