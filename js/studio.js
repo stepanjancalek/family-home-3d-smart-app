@@ -1,4 +1,4 @@
-// studio.js — Studio Diorama mode (1NP / 2NP / Garage): warm taupe table, crisp sun shadow + tight contact shadow, bevelled walnut plinth.
+// studio.js — Studio Diorama mode (both floors / 1NP / 2NP / Garage): warm taupe table, crisp sun shadow + tight contact shadow, bevelled walnut plinth.
 import * as THREE from 'three';
 import { LIGHT } from './materials_v4.js';
 
@@ -81,6 +81,7 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
   const BOARD_T = 0.22, BOARD_M = 0.55, BEVEL = 0.03;
   const BASES = {
     '1NP': { blocks: [[-5.74, 0.06, -1.36, -0.185, -5.52, 6.02]], board: [-5.74, 5.82, -5.52, 6.02, -1.36] },
+    both: { blocks: [[-5.74, 0.06, -1.36, -0.185, -5.52, 6.02]], board: [-5.74, 5.82, -5.52, 6.02, -1.36] },   // the garage half-storey itself carries the 2NP
     '2NP': { blocks: [], board: [-0.04, 5.82, -5.52, 6.02, 1.375], well: [0.02, 2.53, -0.98, 1.53] },   // well = open stairwell
     garage: { blocks: [], board: [-0.12, 5.82, -5.52, 6.02, -1.36] },
   };

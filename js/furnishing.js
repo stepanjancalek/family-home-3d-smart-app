@@ -131,7 +131,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const sideGroup = (floor, side) => () => { const e = cutaway.sides.find((q) => q.floor === floor && q.side === side); return e && e.group; };
   const UP1 = G.upper1, UP2 = G.upper2;      // ceiling-mounted fittings: hidden together with the ceiling in the dioramas
   const A1S = art(F1, sideGroup('f1', 'back')), A1P = art(F1, () => F1.getObjectByName('Part1')), A1SP = art(G.spine, () => G.spine);
-  const A2P = art(F2, () => F2.getObjectByName('Part2'));
+  const A2P = art(F2, () => F2.getObjectByName('Part2')), A2E = art(F2, sideGroup('f2', 'east')), A2S = art(F2, sideGroup('f2', 'back'));
   const Y_GAR = -1.20;
   P.leaf2 = std({ color: 0x5e9a44, roughness: 0.8 });
   P.cane = std({ color: 0x9aa655, roughness: 0.7 });
@@ -166,13 +166,34 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
     g.beginPath(); g.ellipse(w / 2, h * 0.38, 52, 68, 0, 0, PI * 2); g.fill(); g.fillRect(w / 2 - 20, h * 0.5, 40, 40);
     g.beginPath(); g.moveTo(w * 0.12, h); g.quadraticCurveTo(w / 2, h * 0.5, w * 0.88, h); g.fill();
   }));
+  // ref_20: a glowing sandstone arch in front of blue, hazy ridges
+  const archTex = util.makeCanvasTexture(cv(768, 272, (g, w, h) => {
+    const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#9db7c4'); sky.addColorStop(0.55, '#d6d3c6'); sky.addColorStop(1, '#6f8792'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    const r = rng(20);
+    for (let k = 0; k < 5; k++) {   // ridges, paler with distance
+      const y0 = h * (0.52 + k * 0.10), l = 172 - k * 20; g.fillStyle = `rgb(${l - 34},${l - 8},${l + 8})`; g.beginPath(); g.moveTo(0, h);
+      for (let x = 0; x <= w; x += 24) g.lineTo(x, y0 + Math.sin(x * 0.013 * (k + 1) + k * 2.1) * 10 + (r() - 0.5) * 16); g.lineTo(w, h); g.fill();
+    }
+    const rock = g.createLinearGradient(0, 0, 0, h * 0.75); rock.addColorStop(0, '#8d9296'); rock.addColorStop(0.45, '#a88f80'); rock.addColorStop(0.75, '#d79a6c'); rock.addColorStop(1, '#86857f'); g.fillStyle = rock;
+    g.beginPath(); g.moveTo(0, h * 0.12); g.bezierCurveTo(w * 0.25, -h * 0.10, w * 0.62, -h * 0.05, w * 0.86, h * 0.20); g.bezierCurveTo(w * 0.93, h * 0.42, w * 0.95, h * 0.70, w * 0.97, h);
+    g.lineTo(w * 0.80, h); g.bezierCurveTo(w * 0.80, h * 0.66, w * 0.72, h * 0.44, w * 0.55, h * 0.36); g.bezierCurveTo(w * 0.36, h * 0.28, w * 0.16, h * 0.34, w * 0.05, h * 0.58); g.lineTo(0, h * 0.66); g.fill();
+    for (let i = 0; i < 160; i++) { g.globalAlpha = 0.05 + r() * 0.10; g.strokeStyle = r() < 0.5 ? '#5f6f78' : '#e6cdb2'; g.lineWidth = 1 + r() * 3; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 30, y - 6 + r() * 12, x + 50 + r() * 50, y + (r() - 0.5) * 16); g.stroke(); }
+    g.globalAlpha = 1;
+  }));
+  // ref_24: soft concentric print above the desk of kids' room 2
+  const printTex = util.makeCanvasTexture(cv(256, 340, (g, w, h) => {
+    g.fillStyle = '#e8ddd6'; g.fillRect(0, 0, w, h);
+    ['#d9b7ad', '#c79a94', '#e9cfc4', '#b98784', '#f1e4dc'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.ellipse(w * 0.5, h * 0.52, 92 - i * 18, 116 - i * 23, 0.25, 0, PI * 2); g.fill(); });
+  }));
+  P.canvasEdge = std({ color: 0x8b99a0, roughness: 0.9 });
+  P.frameSilver = std({ color: 0xb9b6b0, roughness: 0.45, metalness: 0.4 });
   const artMat = (tex) => std({ map: tex, roughness: 0.8 });
-  const artGrey = artMat(artTex(3, false)), artLarge = artMat(artTex(19, true)), artForest = artMat(forestTex), artPortrait = artMat(portraitTex);
+  const artGrey = artMat(artTex(3, false)), artLarge = artMat(artTex(19, true)), artForest = artMat(forestTex), artPortrait = artMat(portraitTex), artArch = artMat(archTex), artPrint = artMat(printTex);
 
   // wall-mounted frame: (x,y,z) = wall-surface point, ry = facing yaw (0:+z, PI/2:+x, PI:-z, -PI/2:-x)
-  const framed = (S, mat, w, h, x, y, z, ry) => {
+  const framed = (S, mat, w, h, x, y, z, ry, frame = P.black) => {
     const nx = Math.sin(ry), nz = Math.cos(ry);
-    S.box(w + 0.06, h + 0.06, 0.03, P.black, x + nx * 0.015, y - h / 2 - 0.03, z + nz * 0.015, ry);
+    S.box(w + 0.06, h + 0.06, 0.03, frame, x + nx * 0.015, y - h / 2 - 0.03, z + nz * 0.015, ry);
     S.plane(w, h, mat, x + nx * 0.032, y, z + nz * 0.032, 0, ry);
   };
   // black drum pendant: shell + cord merged into `grp`, glowing underside returned as its own mesh
@@ -243,12 +264,12 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   framed(A1SP, artLarge, 1.3, 1.0, 0.90, 2.35, -0.93, 0);
 
   // ---------------------------------------------------------------- 2NP · MEZZANINE (X 0..2.4, Z -5.2..-1.0)
-  framed(A2P, artPortrait, 0.7, 0.95, 1.15, 2.95, -5.205, 0);                                                    // B&W portrait on the deep-red SOUTH accent wall
+  framed(A2S, artPortrait, 0.7, 0.95, 0.95, 2.95, -5.19, 0);                                                    // B&W portrait on the deep-red SOUTH accent wall
   // white bookcase + books: Blender (Mezz_Bookshelf_*)
   // VÁŽKA chaise + upright piano + stool are baked into the GLB
-  // braided-trunk Pachira in a white pot in the NE mezzanine corner (replaces the primitive Christmas-tree cone) (X 1.15, Z -1.55)
-  lathePot(S2, 0.19, 0.13, 0.55, P.potWhite, 1.15, Y_2NP, -1.55);
-  await place('pachira_aquatica_01', { x: 1.15, y: Y_2NP + 0.55, z: -1.55, h: 1.45, keep: '_d$', parent: F2 });
+  // braided-trunk Pachira in a white pot in the gallery corner by the parapet (LiDAR: plant cluster at X 0.3, Z -1.8), clear of the piano
+  lathePot(S2, 0.19, 0.13, 0.55, P.potWhite, 0.40, Y_2NP, -1.45);
+  await place('pachira_aquatica_01', { x: 0.40, y: Y_2NP + 0.55, z: -1.45, h: 1.45, keep: '_d$', parent: F2 });
   const mzLampMat = emissiveMat(0xffe0b0);
   { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.025, 20), P.brass), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 8), P.brass), sh = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.34, 24, 1, true), mzLampMat);
     mzLampMat.side = THREE.DoubleSide; b.position.y = 0.013; pole.position.y = 0.76; sh.position.y = 1.62; g.add(b, pole, sh); g.position.set(0.4, Y_2NP, -4.9); F2.add(g); }
@@ -265,50 +286,28 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
     phGlows.push(glow(F2, 5.22, Y_2NP + 0.82, nz, 0.85, 0xffc27a, 0.85), pool(F2, 5.0, Y_2NP + 0.03, nz, 1.2, 0xffb868, 0.4));
   }
   fixture('master', { emissive: phMats, glows: phGlows });
-  // panoramic landscape painting above the headboard on the East wall
-  framed(A2P, artLarge, 1.7, 0.62, 5.47, Y_2NP + 1.95, -3.45, -PI / 2);
-  // frosted-glass sliding wardrobe is baked into the GLB
-  // potted ficus near the SW corner (left of balcony door in ref_20.jpg)
-  await place('potted_plant_01', { x: 3.30, y: Y_2NP, z: -4.72, h: 1.5, parent: F2 });
+  // blue-grey canyon landscape (sandstone arch over hazy mountains, ref_20) above the headboard on the East wall
+  framed(A2E, artArch, 1.7, 0.60, 5.485, Y_2NP + 1.62, -3.45, -PI / 2, P.canvasEdge);
+  // flush built-in sliding wardrobe: Blender (Master_Wardrobe_*), recessed into the partition
+  // braided ficus in a tall white tapered pot in the corner between the wardrobe wall and the balcony door (ref_20)
+  lathePot(S2, 0.15, 0.10, 0.50, P.potWhite, 2.73, Y_2NP, -5.03);
+  await place('pachira_aquatica_01', { x: 2.78, y: Y_2NP + 0.50, z: -4.98, h: 0.95, keep: '_d$', parent: F2 });
   // 2NP stair landing (ref_37): braided-trunk Ficus benjamina in a tall white tapered pot beside the glass stair railing
   lathePot(S2, 0.19, 0.13, 0.62, P.potWhite, 2.85, Y_2NP, 0.55);
   await place('pachira_aquatica_01', { x: 2.85, y: Y_2NP + 0.62, z: 0.55, h: 1.35, keep: '_d$', parent: F2 });
 
-  // ---------------------------------------------------------------- 2NP · BATHROOM (X 3.76..5.51, Z -1.79..1.54) — ref_21 / ref_35 / ref_36 / ref_05 / ref_06
-  // looking EAST from the doorway: LEFT = -Z (South: shower + toilet), CENTRE = full-height window, RIGHT = +Z (North: vanity, then built-in tub)
-  // CENTRE-LEFT · (Z -0.40..+0.30) open beige-tiled reveal to the full-height wood-framed window — nothing in front of it
-  // vanity, basin, tap, mirror + backlight and oak shelves are baked into the GLB
-  const mirrorMat = bakedMats('Mirror_Backlight_Glow'), vanGlow = bakedMats('Vanity_Underglow');
-  // ceiling LED strip + 2 recessed spots in the vanity soffit
-  const bathLed = emissiveMat(0xfff0d8); { const m = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.03, 0.56), bathLed); m.position.set(5.15, 3.555, 0.62); UP2.add(m); }
-  const bathSpots = [0.45, 0.80].map((sz) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.015, 16), emissiveMat(0xfff0d8)); m.position.set(5.15, 3.565, sz); UP2.add(m); return m.material; });
-  fixture('bath', { emissive: [...mirrorMat, ...vanGlow, bathLed, ...bathSpots], glows: [glow(F2, 5.15, 3.45, 0.62, 1.8, 0xfff0d8, 0.55), pool(F2, 4.4, Y_2NP + 0.03, -0.1, 1.6, 0xfff0d8, 0.35)], color: 0xfff4e0 });
-  // tub, fittings, towel rail and towels are baked into the GLB
-  // (bath mat: Blender Bath_Mat)
+  // ---------------------------------------------------------------- 2NP · BATHROOM (X 3.76..5.51, Z -1.79..1.54) — ref_35 / ref_36 / ref_22
+  // every fixture is a Blender mesh (v6_photo.py). Looking +Z: window, vanity + mirror (left), slate tub (ahead), robes (right).
+  // Looking -Z: door, ladder radiator, glass shower (left), WC (ahead), window (right). Light = LED strip + 2 downlights in the soffit.
+  const bathLed = bakedMats('Bath_LED_Strip'), bathSpots = bakedMats('Bath_Downlight');
+  fixture('bath', { emissive: [...bathLed, ...bathSpots], glows: [glow(F2, 5.05, 3.50, 0.62, 1.4, 0xfff0d8, 0.40), pool(F2, 4.4, Y_2NP + 0.03, 0.2, 1.5, 0xfff0d8, 0.35)], color: 0xfff4e0 });
 
-  // ---------------------------------------------------------------- 2NP · GREEN BEDROOM (X 0.13..2.72, Z 1.62..5.72)
-  // bed tucked into the SW corner (X 0.90, Z 2.78, 1.40 x 2.05, head '-z' against the South wall)
-  // sage-duvet bed, nightstand and rug: Blender (GreenRoom_Bed_*, GreenRoom_Nightstand, GreenRoom_Rug)
-  // wardrobe on the East wall SOUTH segment (X 2.10..2.70, Z 1.70..3.00); desk + chair on the East wall NORTH segment (Z 4.45..5.55) — the doorway (Z 3.10..3.95) between them and the North balcony door stay clear
-  // wardrobe + oak desk: Blender (GreenRoom_Wardrobe_*, GreenRoom_Desk_*)
-  await place('vitra_office', { x: 2.35, y: Y_2NP, z: 5.05, ry: rotFace['+x'], parent: F2 });
-  const greenMat = emissiveMat(0xe8ffcf);
-  { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.035, 28), greenMat); g.position.set(1.4, Y_2NP + 2.35, 3.65); UP2.add(g); }
-  fixture('green', { emissive: [greenMat], glows: [glow(F2, 1.4, Y_2NP + 2.3, 3.65, 2.2, 0xe8ffd0, 0.6), pool(F2, 1.4, Y_2NP + 0.03, 3.65, 2.0, 0xe8ffd0, 0.3)], color: 0xf0ffe0 });
+  // ---------------------------------------------------------------- 2NP · KIDS' ROOM 2 (X 0.40..2.70, Z 1.72..5.71) — ref_24, all furniture: Blender (GreenRoom_*)
+  framed(A2P, artPrint, 0.46, 0.62, 2.694, Y_2NP + 1.55, 4.66, -PI / 2, P.frameSilver);
+  fixture('green', { emissive: bakedMats('Kids2_Diffuser'), glows: [glow(F2, 1.55, Y_2NP + 2.2, 3.70, 1.8, 0xfff0d8, 0.40), pool(F2, 1.95, Y_2NP + 0.03, 3.40, 1.9, 0xffe2b8, 0.30)], color: 0xfff0d8 });
 
-  // ---------------------------------------------------------------- 2NP · STUDY / BEDROOM 2 (X 2.84..5.51, Z 1.66..5.79)
-  // sleek wooden daybed 1.00 x 2.05 m with throw pillows along the EAST wall (X 4.51..5.51, Z 2.15..4.20)
-  // daybed with graphic duvet + throw pillows and the oak side table: Blender (Study_Bed_*, Study_Pillow*, Study_SideTable)
-  await place('olive_plant', { x: 4.82, y: Y_2NP, z: 5.12, h: 1.05, parent: F2 });
-  // white study desk + chair in the West-North corner (West wall, Z 4.0..5.3) — clear of the North balcony window/door (X 3.55..4.45)
-  // (white study desk: Blender Study_Desk_*)
-  await place('vitra_office', { x: 3.30, y: Y_2NP, z: 4.65, ry: rotFace['-x'], parent: F2 });
-  // bookshelf on the South wall (X 3.80..5.10, Z 1.66..1.98) clear of the doorway (X 2.84..3.69)
-  // walnut bookcase + books and the woven rug: Blender (Study_Bookshelf_*, Study_Rug)
-  const deskLampMat = emissiveMat(0xffe0b0);
-  { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.02, 16), P.black), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.38, 6), P.black), sh = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.11, 18, 1, true), deskLampMat);
-    deskLampMat.side = THREE.DoubleSide; arm.position.set(0, 0.2, 0); arm.rotation.z = 0.35; sh.position.set(-0.07, 0.36, 0); sh.rotation.x = PI; g.add(b, arm, sh); g.position.set(3.05, Y_2NP + 0.74, 4.95); F2.add(g); }
-  fixture('study', { emissive: [deskLampMat], glows: [glow(F2, 2.98, Y_2NP + 1.1, 4.95, 0.9, 0xffc27a, 0.9), pool(F2, 3.3, Y_2NP + 0.76, 4.65, 0.8, 0xffc880, 0.5)] });
+  // ---------------------------------------------------------------- 2NP · KIDS' ROOM 1 (X 2.86..5.485, Z 1.66..5.71) — ref_23, all furniture: Blender (Study_*)
+  fixture('study', { emissive: bakedMats('Kids1_Diffuser'), glows: [glow(F2, 4.10, Y_2NP + 2.2, 3.70, 1.8, 0xfff0d8, 0.40), pool(F2, 3.95, Y_2NP + 0.03, 3.20, 1.9, 0xffe2b8, 0.30)], color: 0xfff0d8 });
 
   // ---------------------------------------------------------------- BALCONY (Z 5.85..7.85, Y 1.50)
   // teak loungers with linen cushions + side table: Blender (Balc_Lounger_W/E_*, Balc_SideTable)
@@ -331,10 +330,10 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   for (const a of artSets) { a.mesh = a.S.bake(a.parent, 'WallArt'); a.top = new THREE.Box3().setFromObject(a.mesh).max.y; }
   S1.bake(F1, 'Static1NP'); S2.bake(F2, 'Static2NP'); SB.bake(BAL, 'StaticBalcony'); SG.bake(GAR, 'StaticGarage'); SE.bake(EXT, 'StaticExterior');
   { const d = util.mergeModelByMaterial(drumLamps); cutaway.clip(d, 'f1'); F1.add(d); }      // pendant cords end exactly at the section cut
-  // outdoor sandstone fireplace (Blender West_Outdoor_Fireplace_*): firebox face X -6.30, logs Y 0.57..0.69, centre Z -3.75 — faces the terrace (-X)
-  const fire = new THREE.Group(); fire.position.set(-6.40, 0.60, -3.75); fire.name = 'OutdoorFire'; EXT.add(fire);
+  // outdoor sandstone fireplace (Blender West_Outdoor_Fireplace_*): recessed firebox X -6.27..-5.90, floor Y 0.68, centre Z -3.75 — opens to the terrace (-X)
+  const fire = new THREE.Group(); fire.position.set(-6.12, 0.67, -3.75); fire.name = 'OutdoorFire'; EXT.add(fire);
   const flames = [];
-  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.46), new THREE.MeshBasicMaterial({ map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); m.position.set(0, 0.22, (i - 2) * 0.1); m.rotation.y = PI / 2 + (i - 2) * 0.35; m.renderOrder = 9; fire.add(m); flames.push(m); }
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.34), new THREE.MeshBasicMaterial({ map: flameTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); m.position.set(0, 0.17, (i - 2) * 0.085); m.rotation.y = PI / 2 + (i - 2) * 0.35; m.renderOrder = 9; fire.add(m); flames.push(m); }
   const emberGeo = new THREE.BufferGeometry(); const EN = 28; const ePos = new Float32Array(EN * 3); const eSeed = new Float32Array(EN);
   for (let i = 0; i < EN; i++) eSeed[i] = Math.random() * 10;
   emberGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
@@ -343,15 +342,10 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const fireGlow = glow(EXT, -6.55, 0.85, -3.75, 2.2, 0xff8a3c, 0.8);
   fx.fire = { group: fire, on: false, level: 0, setOn(on) { this.on = on; fire.visible = on; fireGlow.level = on ? 1 : 0; } };
   fx.fire.setOn(false);
-  // patio string light: NO wire arcs — a straight row of warm bulbs tucked under the white awning cassette lip (X -6.0, Y 2.04)
-  const strings = new THREE.Group(); EXT.add(strings);
-  const sPts = [];
-  for (let i = 0; i < 9; i++) sPts.push(-6.03, 2.03, -1.55 + i * 0.4);
-  const bulbGeo = new THREE.BufferGeometry(); bulbGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPts, 3));
-  const bulbs = new THREE.Points(bulbGeo, new THREE.PointsMaterial({ map: glowTex, color: 0xffd18a, size: 0.26, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true, fog: false }));
-  bulbs.frustumCulled = false; bulbs.renderOrder = 8; bulbs.visible = false; strings.add(bulbs);
-  const stringPool = pool(EXT, -7.05, -0.03, -0.35, 3.4, 0xffb868, 0.3);
-  fx.strings = { setLevel(v) { bulbs.material.opacity = v * 0.95; bulbs.visible = v > 0.01; stringPool.level = v; }, level: 0 };
+  // terrace light: the small white wall lamp above the patio doors (ref_11 / ref_12; Blender Patio_Wall_Lamp) — no string lights, no bollards
+  const patioMat = bakedMats('Patio_Light_Diffuser');
+  const patioLamp = fixture('patioLamp', { emissive: patioMat, glows: [glow(EXT, -5.84, 2.30, 0.0, 0.9, 0xffd9a0, 0.7), pool(EXT, -6.85, -0.03, 0.0, 2.6, 0xffb868, 0.42)], color: 0xffe2b8 });
+  fx.strings = { setLevel(v) { patioLamp.setLevel(v); }, level: 0 };
   fx.strings.setLevel(0);
 
   // Wallachian AC / heat pump: outdoor unit east of the house
@@ -418,23 +412,9 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   }
   const hearthGlow = glow(F1, -5.05, 0.70, -3.75, 1.3, 0xff7a2a, 0.30);   // firebox x0.4: logs and flames stay readable
   fx.hearth = { on: false, setOn(on) { this.on = on; hearth.visible = on; hearthGlow.level = emberGlow.level = on ? 1 : 0; if (!on && ctx.hearthLight) ctx.hearthLight.intensity = 0; } };
-  // ---- terrace LED path bollards (match the Cycles dusk bake lights in bake_lightmaps_v4.setup_dusk)
-  const bollardMat = std({ color: 0x2a2724, roughness: 0.5, metalness: 0.6 });
-  const bollardEm = emissiveMat(0xffc88a);
-  const pathGlows = [];
-  const bollardGeo = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.05, 0.02], [0.038, 0.03], [0.038, 0.30], [0.05, 0.31], [0.05, 0.36], [0.001, 0.37]].map(([a, b]) => new THREE.Vector2(a, b)), 16);
-  const lensGeo = new THREE.CylinderGeometry(0.041, 0.041, 0.035, 16, 1, true);
-  for (const [bx, bz] of [[-8.55, -5.20], [-8.55, -1.90], [-8.55, 1.05], [-7.55, 2.10], [-5.65, 2.10]]) {
-    const by = -0.04;
-    const b = new THREE.Mesh(bollardGeo, bollardMat); b.position.set(bx, by, bz); EXT.add(b);
-    const l = new THREE.Mesh(lensGeo, bollardEm); l.position.set(bx, by + 0.29, bz); EXT.add(l);
-    pathGlows.push(glow(EXT, bx, by + 0.29, bz, 0.45, 0xffc27a, 0.8), pool(EXT, bx, by + 0.01, bz, 1.1, 0xffb868, 0.42));
-  }
-  fixture('path', { emissive: [bollardEm], glows: pathGlows });
   fx.setDusk = (v) => {
     duskLevel = v;
     for (const f of Object.values(fx.lights)) f.setLevel(f.level);
-    fx.lights.path.setLevel(v > 0.25 ? Math.min(1, v * 1.1) : 0);
   };
 
   // ---------------------------------------------------------------- GlowField: one instanced draw call for every glow + floor pool
@@ -472,9 +452,9 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
     for (const a of artSets) { const w = a.wall(); if (a.mesh) a.mesh.visible = !!w && w.userData.cut.cur >= a.top; }   // a picture never floats above a cut wall
     if (fx.vacuum) fx.vacuum.update(dt, t);
     if (fx.fire.on) {
-      for (let i = 0; i < flames.length; i++) { const f = flames[i]; const k = 0.8 + 0.35 * Math.sin(t * (9 + i * 2.3) + i) + 0.15 * Math.sin(t * 23 + i * 5); f.scale.set(0.85 + 0.2 * Math.sin(t * 7 + i), k, 1); f.position.y = 0.22 + 0.06 * k; f.material.opacity = 0.9; }
+      for (let i = 0; i < flames.length; i++) { const f = flames[i]; const k = 0.8 + 0.35 * Math.sin(t * (9 + i * 2.3) + i) + 0.15 * Math.sin(t * 23 + i * 5); f.scale.set(0.85 + 0.2 * Math.sin(t * 7 + i), k, 1); f.position.y = 0.13 + 0.05 * k; f.material.opacity = 0.9; }
       const p = emberGeo.attributes.position;
-      for (let i = 0; i < EN; i++) { const s = (t * 0.45 + eSeed[i]) % 1; p.array[i * 3] = Math.sin(eSeed[i] * 7 + t * 0.7) * 0.14 * s; p.array[i * 3 + 1] = 0.08 + s * 0.8; p.array[i * 3 + 2] = Math.cos(eSeed[i] * 5 + t * 0.6) * 0.16 * s; }
+      for (let i = 0; i < EN; i++) { const s = (t * 0.45 + eSeed[i]) % 1; p.array[i * 3] = Math.sin(eSeed[i] * 7 + t * 0.7) * 0.14 * s; p.array[i * 3 + 1] = 0.05 + s * 0.38; p.array[i * 3 + 2] = Math.cos(eSeed[i] * 5 + t * 0.6) * 0.16 * s; }
       p.needsUpdate = true;
       fireGlow.level = 0.75 + 0.25 * Math.sin(t * 11) + 0.12 * Math.sin(t * 27);
       ctx.fireLight.intensity = 5.5 + 1.8 * Math.sin(t * 13) + 1.0 * Math.sin(t * 31 + 1);

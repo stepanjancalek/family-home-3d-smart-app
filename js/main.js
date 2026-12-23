@@ -335,8 +335,6 @@ function buildFoliage() {
     flat(new THREE.CylinderGeometry(0.05, 0.08, 0.7, 5).translate(0, 0.35, 0)),
     ...[[0.46, 1.2, 0.0, 0.0], [0.4, 1.2, 0.9, 0.03], [0.34, 1.1, 1.8, -0.03], [0.27, 1.0, 2.6, 0.02], [0.18, 0.9, 3.3, 0]].map(([r, h, y, o]) => flat(new THREE.ConeGeometry(r, h, 7, 1, true).translate(o, y + h / 2 + 0.3, 0))),
   ]);
-  // thuja: 3 stacked organic lobes
-  const thuja = mergeGeometries([lump(0.34, 0, 0.35, 0, 1.0, 1), lump(0.28, 0.03, 0.85, -0.02, 1.2, 1), lump(0.19, -0.02, 1.35, 0.02, 1.3, 1)]);
   // shrub: cluster of lumps
   const shrub = mergeGeometries([lump(0.42, 0, 0.28, 0, 0.7), lump(0.3, 0.35, 0.22, 0.12, 0.7), lump(0.28, -0.33, 0.22, -0.1, 0.7), lump(0.26, 0.08, 0.2, 0.36, 0.7), lump(0.24, -0.1, 0.45, -0.2, 0.8)]);
   // broadleaf tree: bark trunk + forked limbs (own bark material) and a smooth multi-tier organic canopy (high-detail noise-displaced lobes,
@@ -384,17 +382,15 @@ function buildFoliage() {
   place(spruce, 64, () => { const [x, z] = ring(40, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces', { mat: mats.canopy });
   // (cone cypresses replaced by columnar instances of the sculpted Blender spruce: instanceSpruces)
   if (false) place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: groundY(x, z) - 0.1, z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
-  // thuja hedges flanking the paver driveway (X -3.2..6.6, Z 5.95..15.5)
-  place(thuja, 24, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); const hx = side ? 7.0 : -3.65, hz = 8.0 + k * 0.58;
-    return { x: hx, y: groundY(hx, hz) - 0.05, z: hz, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
-  place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -12 + rnd() * 4; z = 7 + rnd() * 9; } else if (f === 1) { x = 9 + rnd() * 5; z = 0 + rnd() * 14; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
+  // (no thuja rows along the driveway: ref_03 / ref_15 show open lawn + the sculpted Blender beds there)
+  place(shrub, 18, (i) => { const f = i % 3; let x, z; if (f === 0) { x = 12.5 + rnd() * 4; z = -6 + rnd() * 20; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
   place(canopy, 16, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -17 + rnd() * 2.5; z = 11 + rnd() * 6; } else if (f === 1) { x = 11 + rnd() * 5; z = 2 + rnd() * 12; } else { x = -14 + rnd() * 28; z = -17 - rnd() * 4; } return { x, y: groundY(x, z) - 0.08, z, s: 0.9 + rnd() * 0.7, h: 0.24 + rnd() * 0.09, sat: 0.45, l: 0.34 + rnd() * 0.1 }; }, 'BroadleafTrees', { mat: mats.canopy, trunk: barkTrunkOnly, trunkMat: mats.bark });
   return group;
 }
 // sculpted Blender spruce (cards + core + trunk from family_home.glb) instanced into the 22..40 m band around the plot (critic P5:
 // no stacked-cone trees in the near background); the far 40..120 m ring keeps the light-weight clustered cones under the haze.
 function instanceSpruces(root) {
-  const parts = ['Terrain_Spruce_E_Boughs', 'Terrain_Spruce_E_Core', 'Terrain_Spruce_E_Trunk_Bark_Conifer'].map((n) => root.getObjectByName(n)).filter((o) => o && o.isMesh);
+  const parts = ['Terrain_Spruce_NW_Boughs', 'Terrain_Spruce_NW_Core', 'Terrain_Spruce_NW_Trunk_Bark_Conifer'].map((n) => root.getObjectByName(n)).filter((o) => o && o.isMesh);
   if (!parts.length || !foliageGroup) return 0;
   root.updateMatrixWorld(true);
   const trunk = parts.find((m) => /Trunk/.test(m.name)) || parts[0];
@@ -416,7 +412,7 @@ function instanceSpruces(root) {
   for (const m of parts) {
     const g = m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(off);
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-    const im = new THREE.InstancedMesh(g, m.material, N); im.name = 'SpruceBand_' + m.name.replace(/^Terrain_Spruce_E_/, ''); im.frustumCulled = false;
+    const im = new THREE.InstancedMesh(g, m.material, N); im.name = 'SpruceBand_' + m.name.replace(/^Terrain_Spruce_NW_/, ''); im.frustumCulled = false;
     mats4.forEach((M, i) => im.setMatrixAt(i, M)); im.instanceMatrix.needsUpdate = true; foliageGroup.add(im);
   }
   return N;
@@ -506,18 +502,19 @@ const ROOMS = {
   living: { floor: '1NP', pos: [2.6, 6.4, 3.4], tgt: [-3.2, 0.6, -3.4], light: [-2.4, 2.3, -3.4] },
   kitchen: { floor: '1NP', pos: [1.2, 6.0, 9.4], tgt: [-4.4, 0.8, 4.2], light: [-4.3, 2.2, 3.4] },
   mezzanine: { floor: '2NP', pos: [-3.4, 6.6, 0.6], tgt: [1.2, 2.0, -3.1], light: [1.2, 3.3, -3.1] },
-  master: { floor: '2NP', pos: [0.6, 7.4, 3.4], tgt: [3.8, 1.9, -3.45], light: [3.8, 3.3, -3.45] },
-  bath: { floor: '2NP', pos: [0.8, 7.0, 5.2], tgt: [4.7, 2.3, 0.0], light: [4.7, 3.3, 0.0] },
-  green: { floor: '2NP', pos: [-1.2, 7.0, -3.4], tgt: [1.4, 1.9, 3.7], light: [1.4, 3.3, 3.7] },
-  study: { floor: '2NP', pos: [1.8, 7.4, -1.8], tgt: [4.2, 1.9, 3.7], light: [4.2, 3.3, 3.7] },
+  master: { floor: '2NP', pos: [8.6, 6.9, 0.4], tgt: [3.5, 2.0, -3.3], light: [3.8, 3.3, -3.45] },      // from the North-East: wardrobe wall + bed
+  bath: { floor: '2NP', pos: [1.2, 6.6, -4.4], tgt: [4.7, 2.1, 0.1], light: [4.7, 3.3, 0.0] },          // from the West: window, vanity, slate tub
+  green: { floor: '2NP', pos: [6.4, 8.4, 0.2], tgt: [1.3, 2.1, 3.8], light: [1.55, 3.3, 3.7] },         // from the East: lime niche wall
+  study: { floor: '2NP', pos: [-0.8, 8.0, -0.6], tgt: [4.2, 1.9, 3.8], light: [4.1, 3.3, 3.7] },
   garage: { floor: 'garage', pos: [9.0, 4.8, 8.8], tgt: [3.4, -0.4, 1.8], light: [3.4, 0.8, 1.8] },
-  patio: { floor: 'ext', pos: [-14.5, 4.4, -5.5], tgt: [-6.8, 0.8, 0.2], light: [-7.0, 2.2, 0.0] },
+  patio: { floor: 'ext', pos: [-14.2, 3.0, 1.2], tgt: [-6.4, 1.0, -1.6], light: [-7.0, 2.2, 0.0] },
 };
-const FLOOR_DEFAULT = { ext: 'exterior', '2NP': 'master', '1NP': 'living', garage: 'garage' };
+const FLOOR_DEFAULT = { ext: 'exterior', both: 'living', '2NP': 'master', '1NP': 'living', garage: 'garage' };
 // ---- Studio Diorama framing (critic P4): museum-maquette SE three-quarter view, long lens (25 deg), the whole floor fills ~82 %
 // of the viewport. Boxes = maquette board + walls (glTF metres). The fit is solved numerically against the live aspect ratio.
-// Elevation 33 deg (dir.y 0.61) for every floor.
+// Elevation 33 deg (dir.y 0.61) for the single floors; 'both' looks down at 48 deg, so the raised East half never covers the great room behind it.
 const DIORAMA = {
+  both: { box: [-6.29, -1.58, -6.07, 6.37, 3.10, 6.57], dir: [0.56, 0.92, -0.62] },
   '1NP': { box: [-6.29, -1.58, -6.07, 6.37, 2.42, 6.57], dir: [0.70, 0.61, -0.62] },
   '2NP': { box: [-0.59, 1.155, -6.07, 6.37, 3.70, 6.34], dir: [0.70, 0.61, -0.62] },
   garage: { box: [-0.67, -1.58, -6.07, 6.37, 1.42, 6.57], dir: [0.70, 0.61, -0.62] },
@@ -727,14 +724,13 @@ async function boot() {
     setProgress(0.4, 'Zařizování pokojů…');
     ctx.fx = await buildFurnishing(ctx, (p) => setProgress(0.4 + 0.5 * p));
     ctx.emberMats = []; scene.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'Fireplace_Ember_Glow' && !ctx.emberMats.includes(o.material)) ctx.emberMats.push(o.material); });
-    for (const g of ['f1', 'f2', 'garage', 'spine', 'upper1', 'upper2']) mv4.probeTree(ctx.cutaway.groups[g]);   // JS props share the baked rooms' light level
+    for (const g of ['f1', 'f2', 'garage', 'spine', 'stairGlass', 'upper1', 'upper2']) mv4.probeTree(ctx.cutaway.groups[g]);   // JS props share the baked rooms' light level
     ctx.devices = createDevices(ctx);
     sanitizeTextures(scene);
     setProgress(0.95, 'Poslední úpravy…');
-    ctx.cutaway.setFloor('ext', true);
-    studio.setMode('ext');
     ctx.devices.setPreset('day', true);
     ctx.devices.bindUI();
+    setFloor('both', { instant: true });          // landing view: the whole split-level house as one maquette
     renderer.compile(scene, camera);
     running = true; markShadows();
     setProgress(1, 'Vítejte v chytrém domě.');

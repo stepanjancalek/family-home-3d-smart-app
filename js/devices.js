@@ -1,7 +1,7 @@
 // devices.js — smart-home registry, 3D device pins, inline control card, drawer, whole-house scene presets.
 import * as THREE from 'three';
 
-const ROOM_LABEL = { exterior: 'Exteriér', balcony: 'Balkon', living: 'Obývací pokoj', kitchen: 'Kuchyně', mezzanine: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Zelený pokoj', study: 'Pracovna', garage: 'Garáž', patio: 'Terasa' };
+const ROOM_LABEL = { exterior: 'Exteriér', balcony: 'Balkon', living: 'Obývací pokoj', kitchen: 'Kuchyně', mezzanine: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský pokoj 2', study: 'Dětský pokoj 1', garage: 'Garáž', patio: 'Terasa' };
 
 export function createDevices(ctx) {
   const { camera, renderer, $, fx, cutaway, ROOMS } = { ...ctx, fx: ctx.fx };
@@ -19,8 +19,8 @@ export function createDevices(ctx) {
     L('mezz', 'Lampa na galerii', 'mezzanine', ['2NP'], 'mezz', 14, [1.2, 3.5, -3.4]),
     L('master', 'Noční lampičky', 'master', ['2NP'], 'master', 16, [5.15, 2.95, -3.45]),
     L('bath', 'Světlo u zrcadla', 'bath', ['2NP'], 'bath', 18, [5.15, 3.45, 0.62]),
-    L('green', 'Světlo v zeleném pokoji', 'green', ['2NP'], 'green', 18, [1.4, 4.0, 3.65]),
-    L('study', 'Stolní lampa', 'study', ['2NP'], 'study', 8, [3.05, 3.3, 4.95]),
+    L('green', 'Světlo v dětském pokoji 2', 'green', ['2NP'], 'green', 18, [1.55, 3.4, 3.70]),
+    L('study', 'Světlo v dětském pokoji 1', 'study', ['2NP'], 'study', 18, [4.10, 3.4, 3.70]),
     L('balcony', 'Lucerna na balkoně', 'balcony', ['ext'], 'balcony', 10, [2.75, 3.0, 6.0]),
     { id: 'garageDoor', name: 'Garážová vrata', room: 'garage', showOn: ['ext', '1NP', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(3.40, 1.7, 6.0), on: false, level: 1, actions: [['Otevřít', 1], ['Zavřít', 0]] },
     L('garageLight', 'Světlo v garáži', 'garage', ['1NP', 'garage'], 'garage', 40, [2.85, 0.95, 1.8]),
@@ -28,9 +28,11 @@ export function createDevices(ctx) {
     { id: 'strings', name: 'Světla na terase', room: 'patio', showOn: ['ext'], type: 'strings', watts: 25, pin: new THREE.Vector3(-7.05, 2.7, -0.35), on: false, level: 0.8 },
     { id: 'ac', name: 'Tepelné čerpadlo', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.3, -3.0) + 1.05, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
   ];
-  const SHORT = { living: 'Světla', tv: 'Televize', vacuum: 'Vysavač', hearth: 'Krb', kitchenPendant: 'Kuchyně', dining: 'Jídelna', mezz: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Pokoj', study: 'Pracovna', balcony: 'Balkon', garageDoor: 'Vrata', garageLight: 'Garáž', fire: 'Venkovní krb', strings: 'Terasa', ac: 'Čerpadlo' };
+  const SHORT = { living: 'Světla', tv: 'Televize', vacuum: 'Vysavač', hearth: 'Krb', kitchenPendant: 'Kuchyně', dining: 'Jídelna', mezz: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský 2', study: 'Dětský 1', balcony: 'Balkon', garageDoor: 'Vrata', garageLight: 'Garáž', fire: 'Venkovní krb', strings: 'Terasa', ac: 'Čerpadlo' };
   devices.forEach((d) => { d.short = SHORT[d.id] || d.name; });
   const byId = Object.fromEntries(devices.map((d) => [d.id, d]));
+  // 'Obě patra' shows every device of the two living floors (the garage ceiling light sits inside the closed base)
+  devices.forEach((d) => { if ((d.showOn.includes('1NP') || d.showOn.includes('2NP')) && d.id !== 'garageLight') d.showOn.push('both'); });
   devices.find((d) => d.id === 'strings').showOn = []; // string lights are drawer-only (no pin)
 
   const watts = (d) => {
@@ -83,9 +85,9 @@ export function createDevices(ctx) {
     // Pryč — soft overcast day, everything off, eco heating, robot cleaning
     away: { env: { key: 0.8, tint: 0xf0f3fa, dusk: 0, glow: 0, sunAz: -2.0, sunEl: 0.8, sunInt: 1.6, sunCol: 0xe8eef5, hemiInt: 1.3, envInt: 0.5, top: 0x7d8da0, mid: 0xa9b5c1, hor: 0xc6ced4, hemiSky: 0xd5dde6, hemiGnd: 0x3b4a2c, fogNear: 45 },
       dev: dev({ vacuum: [1], ac: [1, 0.15, 16] }) },
-    // Ukázka — the 1NP maquette in the baked afternoon light with the practical lamps glowing softly
-    showcase: { fly: '1NP', env: { ...BAKE_SUN, key: 1.0, tint: 0xffffff, dusk: 0, glow: 0, sunInt: 4.4, sunCol: 0xffd9a8, hemiInt: 0.85, envInt: 0.45, top: 0x5a8ed0, mid: 0xa8cbea, hor: 0xe4ece9, hemiSky: 0xe8eeff, hemiGnd: 0x4a4436, fogNear: 95 },
-      dev: dev({ living: [1, 0.25], dining: [1, 0.25], mezz: [1, 0.25], master: [1, 0.25], study: [1, 0.25], hearth: [1] }) },
+    // Ukázka — the maquette in the baked afternoon light with the practical lamps glowing softly
+    showcase: { fly: 'both', env: { ...BAKE_SUN, key: 1.0, tint: 0xffffff, dusk: 0, glow: 0, sunInt: 4.4, sunCol: 0xffd9a8, hemiInt: 0.85, envInt: 0.45, top: 0x5a8ed0, mid: 0xa8cbea, hor: 0xe4ece9, hemiSky: 0xe8eeff, hemiGnd: 0x4a4436, fogNear: 95 },
+      dev: dev({ living: [1, 0.25], dining: [1, 0.25], mezz: [1, 0.25], master: [1, 0.25], green: [1, 0.25], study: [1, 0.25], hearth: [1] }) },
   };
   let currentPreset = 'day';
   // warm interior light spilling out of the windows (evening / dinner): emissive on the shell glass
@@ -106,7 +108,7 @@ export function createDevices(ctx) {
     glassGlow = p.glass || 0; applyGlassGlow();
     if (ctx.studio) ctx.studio.setNight(!!p.night);
     if (ctx.fx && ctx.fx.setDusk) ctx.fx.setDusk(p.dusk || 0);
-    if (p.fly && !immediate && ctx.setFloor) ctx.setFloor(p.fly);
+    if (p.fly && !immediate && ctx.setFloor && cutaway.floor === 'ext') ctx.setFloor(p.fly);   // from outside: open the maquette; an open floor stays where it is
     doc.querySelectorAll('#presetDock button').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === name));
     refreshAll(); return true;
   }
@@ -129,8 +131,8 @@ export function createDevices(ctx) {
   const ZONES = [
     [['living'], HALL, [-2.40, 1.8, -3.40], 2.5], [['dining'], HALL, [-4.02, 1.8, 0.20], 2.2], [['kitchenPendant'], [-5.45, 0, 2.2, -3.05, 2.5, 5.80], [-4.6, 1.5, 4.6], 1.7],
     [['mezz'], [0.05, 1.5, -5.21, 2.38, 3.9, -1.0], [0.4, 3.1, -4.9], 2.6], [['master'], [2.52, 1.5, -5.21, 5.51, 3.9, -1.9], [5.2, 2.3, -3.45], 2.8],
-    [['bath'], [3.76, 1.5, -1.79, 5.51, 3.9, 1.54], [5.1, 3.2, 0.6], 2.4], [['green'], [0.10, 1.5, 1.62, 2.72, 3.9, 5.72], [1.4, 3.6, 3.65], 3.0],
-    [['study'], [2.84, 1.5, 1.66, 5.51, 3.9, 5.79], [3.05, 2.6, 4.95], 2.2], [['garageLight'], [0.0, -1.2, -5.21, 5.52, 1.38, 5.72], [2.85, 0.4, 1.4], 4.0],
+    [['bath'], [3.76, 1.5, -1.79, 5.51, 3.9, 1.54], [5.0, 3.5, 0.5], 2.6], [['green'], [0.10, 1.5, 1.72, 2.72, 3.9, 5.72], [1.55, 3.6, 3.70], 3.0],
+    [['study'], [2.84, 1.5, 1.66, 5.51, 3.9, 5.79], [4.10, 3.6, 3.70], 3.0], [['garageLight'], [0.0, -1.2, -5.21, 5.52, 1.38, 5.72], [2.85, 0.4, 1.4], 4.0],
     [['hearth'], HALL, [-4.8, 0.6, -3.75], 1.4],
   ];
   const mv4 = ctx.materialsV4;
@@ -146,7 +148,7 @@ export function createDevices(ctx) {
     if (room === 'patio') { if (byId.strings.on) sum += byId.strings.level * 0.7; }
     if (r && r.light && sum > 0) {
       roomL.position.set(...r.light); roomL.intensity = Math.min(26, 11 * sum);
-      roomL.color.setHex(room === 'garage' || room === 'green' || room === 'bath' ? 0xf0f4ff : 0xffc27a);
+      roomL.color.setHex(room === 'garage' || room === 'bath' ? 0xf0f4ff : 0xffc27a);
     } else roomL.intensity = 0;
     if (byId.tv.on) { accent.position.set(-4.3, 1.3, -4.0); accent.intensity = 7; accent.color.setHex(0x9bbcff); }
     else if (currentPreset === 'evening' && byId.balcony.on) { accent.position.set(1.8, 4.2, 7.0); accent.intensity = 9; accent.color.setHex(0xffb060); } // balcony lantern glow
@@ -269,7 +271,7 @@ export function createDevices(ctx) {
     living: [[-2.80, 1.80, -3.80, -2.00, 2.30, -3.00]], dining: [[-4.28, 1.90, -0.51, -3.76, 2.26, 0.91]], kitchenPendant: [[-5.45, 1.40, 3.65, -5.05, 1.56, 5.75]],
     tv: [[-5.42, 0.94, -3.00, -5.28, 1.70, -1.70]], hearth: [[-5.34, 0.42, -4.20, -5.06, 1.08, -3.30]],
     mezz: [[0.12, 2.90, -5.18, 0.68, 3.35, -4.62]], master: [[5.05, 1.98, -4.72, 5.40, 2.45, -4.38], [5.05, 1.98, -2.52, 5.40, 2.45, -2.18]],
-    bath: [[5.38, 2.45, 0.32, 5.50, 3.60, 0.96]], study: [[2.86, 2.24, 4.80, 3.20, 2.74, 5.10]],
+    bath: [[5.38, 2.62, 0.32, 5.50, 3.66, 0.92]],
     balcony: [[2.58, 2.42, 5.88, 2.82, 2.86, 6.12]], garageDoor: [[1.95, -1.20, 5.68, 4.85, 1.05, 5.86]], fire: [[-6.60, 0.50, -4.20, -6.24, 1.30, -3.30]],
   };
   const HUNG = { tv: ['f1', 'west'], bath: ['f2', 'east'], garageDoor: ['garage', 'front'] };   // sits on a wall: not clickable while that wall is cut away
@@ -320,10 +322,10 @@ export function createDevices(ctx) {
   // rooms appear in the dock only for the chosen floor
   const roomBar = $('#roomBar');
   function syncDock(floor) {
-    let n = 0; roomBar.querySelectorAll('button').forEach((b) => { b.hidden = b.dataset.on !== floor; if (!b.hidden) n++; });
+    let n = 0; roomBar.querySelectorAll('button').forEach((b) => { b.hidden = !b.dataset.on.split(' ').includes(floor); if (!b.hidden) n++; });
     roomBar.classList.toggle('is-open', n > 0); roomBar.setAttribute('aria-hidden', String(n === 0));
   }
-  ctx.onFloorChange = (f) => syncDock(f);
+  ctx.onFloorChange = (f) => { syncDock(f); layer.classList.toggle('is-compact', f === 'both'); };   // 13 devices at once: dots, the label opens on hover / focus
 
   // ------------------------------------------------------------ UI binding
   function bindUI() {

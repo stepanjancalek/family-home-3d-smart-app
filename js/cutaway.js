@@ -3,7 +3,7 @@
 // proportions and are sliced at an exact height; the cut faces are painted flat by the 'cap' shader patch (materials_v4.js).
 // family_home.glb (LiDAR shell) is a FLAT list of named meshes. At runtime they are classified by name prefix
 // (floor / wall side / partition / roof / ground), then merged by material into a few dozen draw calls.
-// Floors: 'ext' (alias 'ALL'), '2NP', '1NP', 'garage' (alias '0NP').
+// Floors: 'ext' (alias 'ALL'), 'both' (1NP + 2NP together), '2NP', '1NP', 'garage' (alias '0NP').
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { composePatch, getPatch, LIGHT } from './materials_v4.js';
@@ -14,6 +14,12 @@ export const CUT = {
   f1: { rear: 2.42, part: 1.35, front: 0.12 },
   f2: { rear: 3.70, part: 2.85, front: 1.62 },
   garage: { rear: 1.42, part: 0.20, front: -1.08 },
+};
+// Both floors at once: the split level works like an amphitheatre. Partitions are cut lower, so the raised East half never hides the great
+// room behind it; the garage half-storey stays whole and carries the 2NP like the base of a real maquette.
+export const CUT_BOTH = {
+  f1: { rear: 2.42, part: 1.10, front: 0.12 },
+  f2: { rear: 3.70, part: 2.30, front: 1.62 },
 };
 const UNCUT = 50;
 // room-side planes of the shell: once a facade is cut, wall ends left inside its thickness are painted as section faces
@@ -120,7 +126,7 @@ function pivotGroup(parent, y, name) {
   return g;
 }
 
-export const FLOOR_ALIAS = { ALL: 'ext', all: 'ext', ext: 'ext', exterior: 'ext', '2NP': '2NP', '2np': '2NP', '1NP': '1NP', '1np': '1NP', garage: 'garage', '0NP': 'garage', '0np': 'garage' };
+export const FLOOR_ALIAS = { ALL: 'ext', all: 'ext', ext: 'ext', exterior: 'ext', both: 'both', BOTH: 'both', Both: 'both', '2NP': '2NP', '2np': '2NP', '1NP': '1NP', '1np': '1NP', garage: 'garage', '0NP': 'garage', '0np': 'garage' };
 
 export function createCutaway(ctx, gltfScene) {
   const { scene } = ctx;
@@ -143,11 +149,12 @@ export function createCutaway(ctx, gltfScene) {
     exterior: pivotGroup(world, 0, 'FExterior'),   // LiDAR terrain, driveway, walkway, patio — hidden in Studio Diorama modes
     patioDoors: pivotGroup(world, 0, 'FPatioDoors'),
     spine: pivotGroup(world, 0, 'Spine'),
-    upper1: pivotGroup(world, 0, 'FUpper1'),       // stair balustrade + ceiling-mounted fittings: only with a real ceiling above (Exterior / interior full view)
+    stairGlass: pivotGroup(world, 0, 'FStairGlass'),   // stair balustrade + landing guards: whenever both ends of the stairs are visible
+    upper1: pivotGroup(world, 0, 'FUpper1'),       // ceiling-mounted fittings: only with a real ceiling above (Exterior / interior full view)
     upper2: pivotGroup(world, 0, 'FUpper2'),       // bathroom soffits, curtain rods, ceiling lamps of the 2NP
   };
 
-  // cut groups. kind: 'side' (rear or front height, depends on the camera), 'part' (partitions), 'tall' (always the rear height)
+  // cut groups. kind: 'side' (rear or front height, depends on the camera), 'part' (partitions), 'step' (wall below the 2NP West edge), 'tall' (always the rear height)
   const cuts = [], sides = [];
   const addCut = (group, kind, floorKey, side = null) => {
     const c = { ...makeCut(0), group, kind, floor: floorKey, side };
@@ -164,11 +171,12 @@ export function createCutaway(ctx, gltfScene) {
   const sidesG = makeSides(groups.garage, 'garage', 'WGar');
   const part1 = pivotGroup(groups.f1, 0, 'Part1'), part2 = pivotGroup(groups.f2, 0, 'Part2'), partG = pivotGroup(groups.garage, 0, 'PartG');
   const cPart1 = addCut(part1, 'part', 'f1'), cPart2 = addCut(part2, 'part', 'f2'), cPartG = addCut(partG, 'part', 'garage');
+  const step1 = pivotGroup(groups.f1, 0, 'Step1'), cStep1 = addCut(step1, 'step', 'f1');   // wall under the 2NP West edge: carries the slab in 'both'
   const cSpine = addCut(groups.spine, 'part', 'spine');                            // stair walls span both floors
   const tall1 = pivotGroup(groups.f1, 0, 'Tall1'), tall2 = pivotGroup(groups.f2, 0, 'Tall2'), tallG = pivotGroup(groups.garage, 0, 'TallG');
   const cTall1 = addCut(tall1, 'tall', 'f1'), cTall2 = addCut(tall2, 'tall', 'f2'), cTallG = addCut(tallG, 'tall', 'garage');
 
-  const B = { f1: { fixed: [], part: [], sides: {} }, f2: { fixed: [], part: [], sides: {} }, garage: { fixed: [], part: [], sides: {} }, roof: [], balcony: [], ground: [], spine: [], door: [], patioDoors: [], upper1: [], upper2: [] };
+  const B = { step: [], f1: { fixed: [], part: [], sides: {} }, f2: { fixed: [], part: [], sides: {} }, garage: { fixed: [], part: [], sides: {} }, roof: [], balcony: [], ground: [], spine: [], door: [], patioDoors: [], stairGlass: [], upper1: [], upper2: [] };
   const vacuumMeshes = [];
   for (const f of [B.f1, B.f2, B.garage]) for (const s of Object.keys(SIDE_N)) f.sides[s] = [];
   const sideOf = (n) => (/North/.test(n) ? 'front' : /South/.test(n) ? 'back' : /East/.test(n) ? 'east' : 'west');
@@ -179,19 +187,18 @@ export function createCutaway(ctx, gltfScene) {
     if (/^Back_Balc_/.test(n)) return B.balcony.push(m);                        // South balcony deck + railing: exterior only
     if (/^Front_Attic_Win_/.test(n)) return B.roof.push(m);                     // window of the timber gable
     if (/^Front_Stone_Pier/.test(n)) return B.ground.push(m);                   // 3.9 m sandstone entrance pier
-    if (/^Stair_Glass_/.test(n)) return B.upper1.push(m);
-    if (/^Bath_Soffit_|_CurtainRod_/.test(n)) return B.upper2.push(m);
+    if (/^Stair_Glass_/.test(n)) return B.stairGlass.push(m);
+    if (/^Bath_Soffit_|_CurtainRod_|_CeilingLight_/.test(n)) return B.upper2.push(m);
     if (/^Back_Cellar_/.test(n)) return B.garage.sides.back.push(m);
-    if (/^(Master_Ochre_Wall_E|Bath_Tile_Wall_E_|Study_Ochre_E|Bath_Mirror|Bath_Oak_Shelves)/.test(n)) return B.f2.sides.east.push(m);   // finishes + fittings hung on the East wall
+    if (/^(Master_Ochre_Wall_E|Bath_Tile_Wall_E_|Study_Ochre_E|Study_WallShelf|Bath_Mirror|Bath_Oak_Shelves)/.test(n)) return B.f2.sides.east.push(m);   // finishes + fittings hung on the East wall
     if (/^Mezz_Red_Accent_Wall_/.test(n)) return B.f2.sides.back.push(m);
-    if (/^(Wall_2NP_West_Green|GreenRoom_Accent_W)/.test(n)) return B.f2.sides.west.push(m);
+    if (/^(Wall_2NP_West_Green|GreenRoom_Accent_W|GreenRoom_Cabinet)/.test(n)) return B.f2.sides.west.push(m);   // lime niche wall + the white cabinets hung on it
     if (/^LR_(TV_OLED|FigurineShelf)/.test(n)) return B.f1.sides.west.push(m);  // hangs on the West wall
     if (/^(Roof_|Gable_|Ceiling_2NP_|Ceiling_1NP_)/.test(n)) return B.roof.push(m);
     if (/^Wall_1NP_(North|South)_VaultFill/.test(n)) return B.roof.push(m);   // gable triangles above the 2.5 m walls: roof context only (no floating gables in 1NP)
     if (/^West_Chimney_/.test(n)) return B.ground.push(m);
     if (/^Front_Timber_Cladding/.test(n)) return B.roof.push(m);                // timber gable cladding above the 2.5 m walls: roof context                    // exterior chimney stack: never floats over the 1NP diorama
     if (/^Patio_Sliding_Doors/.test(n)) return B.patioDoors.push(m);
-    if (/^Bath_Tub_Splash_Screen/.test(n)) return;   // floating glass screen beside the oak shelves is not in ref_21 -> dropped (shower glass stays on the left only)
     if (/^LR_RobotVacuum/.test(n)) return vacuumMeshes.push(m);   // the baked robot vacuum is animated by furnishing.js (smart-home device)
     if (/^(Terrain_|Driveway_|Entry_|Walkway_|Patio_|Sklep_|Dilna_|West_Outdoor_)/.test(n)) return B.ground.push(m);   // Dilna_* = detached neighbour workshop / shed, West_Outdoor_* = outdoor fireplace, Sklep_* = detached cellar outbuilding: outdoor context, hidden in Studio Diorama
     if (/^Balc_Door_/.test(n)) return B.f2.sides.front.push(m);
@@ -204,13 +211,14 @@ export function createCutaway(ctx, gltfScene) {
     }
     if (/^Stair_Wall_/.test(n)) return B.spine.push(m);
     if (/^Wall_2NP_/.test(n)) return B.f2.sides[sideOf(n.replace(/^Wall_2NP_/, ''))].push(m);
-    if (/^(Part_2NP_|Master_Ochre_Wall|Study_Ochre|GreenRoom_Accent|Bath_Tile_Wall)/.test(n)) return B.f2.part.push(m);
+    if (/^(Part_2NP_|Master_Ochre_Wall|Study_Ochre|GreenRoom_Accent|Bath_Tile_Wall|Master_Wardrobe|Master_Door|Bath_Door|Bath_Towel_Radiator|Bath_Robe|Bath_Shower_(Glass|Fittings))/.test(n)) return B.f2.part.push(m);   // partitions + everything built into or hung on them is sliced at one height
     if (/^Mezz_South_Win|^Master_South_Door/.test(n)) return B.f2.sides.back.push(m);
     if (/^Bath_East_Win/.test(n)) return B.f2.sides.east.push(m);
     if (/^(Floor_2NP_|Mezz_|Master_|Bath_|GreenRoom_|Study_)/.test(n)) return B.f2.fixed.push(m);
     if (/^Vestibule_Bench/.test(n)) return B.f1.fixed.push(m);              // furniture, never trimmed with the partitions
     if (/^Wall_1NP_(Mezz_Parapet)/.test(n)) return B.f1.fixed.push(m);
-    if (/^Wall_1NP_(Vestibule_East|Vestibule_Return)/.test(n)) return B.f1.part.push(m);
+    if (/^Wall_1NP_Vestibule_East/.test(n)) return B.step.push(m);
+    if (/^Wall_1NP_Vestibule_Return/.test(n)) return B.f1.part.push(m);
     if (/^Wall_1NP_/.test(n)) return B.f1.sides[sideOf(n.replace(/^Wall_1NP_/, ''))].push(m);
     if (/^(Part_Kitchen|Part_Vestibule|Part_GuestWC|Vestibule_)/.test(n)) return B.f1.part.push(m);
     if (/^(Kitchen_North_Win|GuestWC_North_Win|Front_Entry_)/.test(n)) return B.f1.sides.front.push(m);
@@ -230,6 +238,7 @@ export function createCutaway(ctx, gltfScene) {
   mk(groups.f1, f1lo, 'F1fixed', { probe: true, rank: 2 });
   mk(tall1, f1hi, 'F1tall', { probe: true, cut: cTall1, rank: 1 });
   mk(part1, B.f1.part, 'F1part', { probe: true, cut: cPart1 });
+  mk(step1, B.step, 'F1step', { probe: true, cut: cStep1 });
   for (const s of Object.keys(SIDE_N)) mk(sides1[s], B.f1.sides[s], `W1_${s}`, { probe: true, cut: sides1[s].userData.cut });
   mk(groups.f2, f2lo, 'F2fixed', { probe: true, rank: 3 });
   mk(tall2, f2hi, 'F2tall', { probe: true, cut: cTall2, rank: 1 });
@@ -240,6 +249,7 @@ export function createCutaway(ctx, gltfScene) {
   mk(tallG, gHi, 'GarTall', { probe: true, cut: cTallG, rank: 2 });
   mk(partG, B.garage.part, 'GarPart', { probe: true, cut: cPartG });
   for (const s of Object.keys(SIDE_N)) mk(sidesG[s], B.garage.sides[s], `WG_${s}`, { probe: true, cut: sidesG[s].userData.cut });
+  mergeInto(groups.stairGlass, B.stairGlass, 0, 'StairGlass', { mv4, probe: true });
   mergeInto(groups.upper1, B.upper1, 0, 'Upper1', { mv4, probe: true });
   mergeInto(groups.upper2, B.upper2, 0, 'Upper2', { mv4, probe: true });
   mk(groups.balcony, B.balcony, 'Balcony', { rank: 4 });
@@ -314,41 +324,48 @@ export function createCutaway(ctx, gltfScene) {
   // -------- floor state machine --------
   // showOn per floor key. Roof / balcony only in 'ext'. '1NP' = main floor + the half-level garage beside it (2NP removed).
   const toggles = [
-    { obj: groups.f1, showOn: ['ext', '1NP'] },
-    { obj: groups.f2, showOn: ['ext', '2NP'] },
-    { obj: groups.garage, showOn: ['ext', '1NP', 'garage'] },
-    { obj: groups.spine, showOn: ['ext', '1NP', 'garage'] },
-    { obj: groups.patioDoors, showOn: ['ext', '1NP'] },
+    { obj: groups.f1, showOn: ['ext', 'both', '1NP'] },
+    { obj: groups.f2, showOn: ['ext', 'both', '2NP'] },
+    { obj: groups.garage, showOn: ['ext', 'both', '1NP', 'garage'] },
+    { obj: groups.spine, showOn: ['ext', 'both', '1NP', 'garage'] },
+    { obj: groups.patioDoors, showOn: ['ext', 'both', '1NP'] },
+    { obj: groups.stairGlass, showOn: ['ext', 'both'] },
     { obj: groups.roof, showOn: ['ext'] },
     { obj: groups.balcony, showOn: ['ext'] },
     { obj: groups.upper1, showOn: ['ext'] },
     { obj: groups.upper2, showOn: ['ext'] },
   ];
-  // flat lid over the sliding wardrobe, whose hollow inside would otherwise show as a black void at the cut
-  const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 2.60).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ fog: false }));
-  lid.material.color = LIGHT.uCapColor.value; lid.position.set(2.89, CUT.f2.rear + 0.002, -3.55); lid.name = 'WardrobeLid'; world.add(lid);
+  // flat lid over the wardrobe niche: the hollow carcass between the sliced walls reads as one solid section face (follows the partition cut)
+  const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 2.26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ fog: false }));
+  lid.material.color = LIGHT.uCapColor.value; lid.position.set(2.235, CUT.f2.part, -2.285); lid.name = 'WardrobeLid'; world.add(lid);
   let floor = 'ext';
   let cutawayEnabled = true;                       // false = interior full view: every floor + roof, nothing cut
   const state = { floor, animating: false, wallsMoving: false, interiorFullView: false };
   let lastKey = '';
   const listeners = [];
 
+  // active cut table of a storey ('f1' | 'f2' | 'garage')
+  const cutOf = (fl) => (floor === 'both' && CUT_BOTH[fl]) || CUT[fl];
   const cutTarget = (c) => {
     if (!cutawayEnabled || floor === 'ext') return c.top;
-    const H = c.floor === 'spine' ? CUT[floor === 'garage' ? 'garage' : 'f1'] : CUT[c.floor];
+    if (floor === 'both' && c.floor === 'garage') return c.top;                          // the garage storey is the closed base of the maquette
+    const H = c.floor === 'spine' ? (floor === 'both' ? cutOf('f2') : CUT[floor === 'garage' ? 'garage' : 'f1']) : cutOf(c.floor);
+    if (c.kind === 'step') return floor === 'both' ? BASE_Y.f2 + 0.004 : H.part;          // ends exactly where the 2NP wall above it starts
     if (c.kind === 'part') return H.part;
     if (c.kind === 'tall') return H.rear;
+    if (floor === 'both' && c.floor === 'f2' && c.side === 'west') return H.part;        // seen together, the 2NP West wall is an inner wall above the great room
     const n = SIDE_N[c.side];
     return n[0] * camDir.x + n[1] * camDir.y > 0.32 ? H.front : H.rear;
   };
+  const isCut = (c) => c.tgt < cutOf(c.floor).rear - 0.01;
 
   function applyVisibility() {
     const full = !cutawayEnabled, studio = floor !== 'ext', only2 = studio && floor === '2NP';
     for (const t of toggles) t.obj.visible = full || t.showOn.includes(floor);
-    if (only2) for (const g of [groups.f1, groups.garage, groups.spine, groups.patioDoors, groups.upper1]) g.visible = false;   // 2NP is its own slab, also in the full view
+    if (only2) for (const g of [groups.f1, groups.garage, groups.spine, groups.patioDoors, groups.stairGlass, groups.upper1]) g.visible = false;   // 2NP is its own slab, also in the full view
     if (full && studio) groups.balcony.visible = false;
     groups.exterior.visible = !studio;             // Studio Diorama: no terrain, drive or patio — the house sits alone on the table
-    lid.visible = only2 && !full;
+    lid.visible = !full && (floor === '2NP' || floor === 'both');
     state.studio = studio;
   }
   function refresh(immediate) {
@@ -389,17 +406,19 @@ export function createCutaway(ctx, gltfScene) {
       for (const c of cuts) { c.tgt = cutTarget(c); if (state.immediate) setCut(c, c.tgt); else if (c.cur > c.top) setCut(c, c.top); }
       state.immediate = false;
       for (const c of cuts) {   // facades cut on this storey -> join planes for everything that stays standing
-        const J = JOIN[c.floor === 'spine' ? 'garage' : c.floor], self = c.kind === 'side' && c.tgt < CUT[c.floor].rear - 0.01;
-        const on = (side) => !self && cutawayEnabled && floor !== 'ext' && sides.some((q) => q.floor === (c.floor === 'spine' ? 'garage' : c.floor) && q.side === side && q.tgt < CUT[q.floor].rear - 0.01);
+        const J = JOIN[c.floor === 'spine' ? 'garage' : c.floor], self = c.kind === 'side' && isCut(c);
+        const on = (side) => !self && cutawayEnabled && floor !== 'ext' && sides.some((q) => q.floor === (c.floor === 'spine' ? 'garage' : c.floor) && q.side === side && isCut(q));
         c.uJoin.value.set(on('east') ? J.east + 0.002 : 1e3, on('back') ? J.back - 0.002 : -1e3, on('west') ? J.west - 0.002 : -1e3, on('front') ? J.front + 0.002 : 1e3);
       }
       for (const c of cards) c.place(!cutawayEnabled);
-      for (const c of cards) c.m.visible = floor !== 'ext' && (!cutawayEnabled || (c.cut.tgt >= CUT[c.floor].rear - 0.001 && (c.floor === 'f2') === (floor === '2NP') && (c.floor !== 'f1' || floor === '1NP')));
+      const storey = { f1: floor === '1NP' || floor === 'both', f2: floor === '2NP' || floor === 'both', garage: floor === '1NP' || floor === 'garage' };
+      for (const c of cards) c.m.visible = floor !== 'ext' && (!cutawayEnabled || (storey[c.floor] && c.cut.tgt >= cutOf(c.floor).rear - 0.001));
     }
     const k = 1 - Math.exp(-dt * 7), was = state.wallsMoving;
     let moving = false;
     for (const c of cuts) if (c.cur !== c.tgt) { const y = c.cur + (c.tgt - c.cur) * k; if (Math.abs(y - c.tgt) < 0.004) setCut(c, c.tgt); else { setCut(c, y); moving = true; } }
     state.wallsMoving = moving;
+    if (lid.visible) lid.position.y = cPart2.cur + 0.002;
     if (was && !moving) listeners.forEach((fn) => fn('settled', null));
 
     if (door.open !== door.target) {

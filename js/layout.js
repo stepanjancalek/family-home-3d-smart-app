@@ -45,31 +45,35 @@ export const OBSTACLES = {
     void_edge_n: [-1.0, 0.0, -3.50, -0.95],
     vazka_chaise: rc(1.52, -4.55, 0.96, 0.62),              // red ergonomic "vážka" chaise lounge clear of stair landing
     mezz_bookshelf: rc(2.24, -4.55, 0.26, 0.85),
-    upright_piano: rc(2.08, -2.50, 0.60, 1.50),
-    piano_keys: rc(1.70, -2.50, 0.16, 1.30),
-    piano_stool: rc(1.38, -2.50, 0.32, 0.68),
-    xmas_tree: rc(1.18, -1.48, 0.78, 0.78),
-    // master bedroom (X 2.52..5.485, Z -5.21..-1.92)
-    master_wardrobe: [2.52, 2.94, -4.85, -2.85],            // mirrored sliding wardrobe along West wall (0.44m deep)
-    master_bed: [3.78, 5.485, -4.50, -3.00],                // king bed along East wall leaving >= 0.88m clear passage to balcony door
-    master_ns_s: rc(5.26, -4.85, 0.44, 0.42),
-    master_ns_n: rc(5.26, -2.65, 0.44, 0.42),
+    upright_piano: [1.17, 1.88, -3.28, -1.72],              // back against the wardrobe niche (LiDAR: X 1.2..1.8)
+    piano_keys: [1.065, 1.27, -3.17, -1.83],
+    piano_stool: [0.57, 0.97, -2.95, -2.05],
+    gallery_plant: rc(0.40, -1.45, 0.40, 0.40),
+    // master bedroom (X 2.55..5.485, Z -5.21..-1.92)
+    master_wardrobe: [1.92, 2.55, -3.42, -1.15],            // built-in: recessed niche in the partition, front plane = wall plane X 2.55 (0.00 m protrusion)
+    master_bed: [3.44, 5.44, -4.32, -2.58],                 // double bed, headboard on the East wall opposite the wardrobe
+    master_ns_s: [5.00, 5.44, -4.77, -4.33],
+    master_ns_n: [5.00, 5.44, -2.57, -2.13],
+    master_plant: rc(2.73, -5.03, 0.30, 0.30),
     // bathroom (X 3.775..5.495, Z -1.76..1.51)
-    bath_tub: [3.85, 4.90, -1.74, -0.96],                   // curved corner bathtub on South wall
-    bath_vanity: [5.05, 5.49, -1.68, -0.45],                // floating wooden vanity on SE/East wall
-    bath_toilet: [5.10, 5.49, -0.28, 0.24],                 // wall-hung toilet on East wall
-    bath_shower: [4.76, 5.49, 0.72, 1.51],                  // walk-in dark-slate shower in NE corner
-    bath_radiator: [3.90, 4.40, 1.44, 1.51],
-    // apple-green bedroom (X 0.10..2.72, Z 1.62..5.71)
-    green_bed: [0.10, 1.32, 1.72, 3.72],                    // corner bed tucked in SW corner (ref_20)
-    green_wardrobe: [0.10, 0.56, 4.05, 5.15],               // wardrobe along West wall North, keeping East doorway 100% open
-    green_desk: [2.22, 2.72, 4.05, 5.20],                   // desk along East wall clear of doorway (Z=1.65..2.45)
-    green_chair: rc(2.14, 4.62, 0.38, 0.38),                // chair tucked neatly at desk leaving >= 0.90m central corridor
-    // study / bedroom 2 (X 2.84..5.51, Z 1.66..5.71)
-    study_bed: [4.56, 5.51, 2.25, 4.25],                    // sleek wooden daybed lengthwise along East wall (ref_22)
-    study_desk: [2.84, 3.40, 4.35, 5.45],                   // white study desk along West wall North
-    study_chair: rc(3.48, 4.90, 0.42, 0.42),                // office chair leaving >= 1.05m wide central aisle
-    study_bookshelf: rc(4.70, 1.82, 1.00, 0.30),            // bookshelf on South wall East of doorway
+    // +Z = the end with the tub (ref_36, window on the left), -Z = the end with shower + WC (ref_35, window on the right)
+    bath_shower: [3.795, 4.66, -1.76, -1.00],               // walk-in glass shower, corner of the hallway wall
+    bath_toilet: [4.87, 5.23, -1.64, -1.12],                // wall-hung WC facing the room
+    bath_brush_stand: [5.29, 5.45, -1.59, -1.41],
+    bath_radiator: [3.79, 3.90, -0.98, -0.53],              // white ladder radiator between shower and door
+    bath_vanity: [5.00, 5.485, 0.325, 0.892],               // floating walnut vanity on the East wall
+    bath_tub: [3.79, 5.48, 0.862, 1.51],                    // built-in tub across the whole end, slate apron
+    bath_bin: rc(3.945, 0.735, 0.224, 0.224),
+    // kids' room 2 (X 0.40..2.695, Z 1.72..5.71): looking at the balcony door, lime niche wall RIGHT (X 0.40), ochre desk wall LEFT (X 2.695)
+    kids2_bed: [0.42, 1.50, 1.76, 3.90],
+    kids2_wardrobe: [0.40, 0.95, 5.17, 5.70],               // tall narrow wardrobe in the window corner; the wall cabinet beside it hangs at Y >= 3.03
+    kids2_desk: [2.038, 2.688, 4.07, 5.45],                 // curved desk
+    kids2_chair: rc(2.02, 5.00, 0.50, 0.50),
+    // kids' room 1 (X 2.86..5.485, Z 1.66..5.71): bed + desk LEFT (X 5.485), rounded regal RIGHT (partition)
+    kids1_bed: [4.53, 5.47, 1.71, 3.84],
+    kids1_desk: [4.80, 5.475, 4.22, 5.50],
+    kids1_chair: rc(4.52, 4.88, 0.50, 0.50),
+    kids1_regal: [2.865, 3.40, 3.88, 5.43],
   },
 };
 
@@ -80,9 +84,9 @@ export const PASSAGES = [
   ['Vestibule: glass door -> Guest WC door', '1NP', [-0.95, 3.60], [-1.45, 4.90]],
   ['Bathroom: doorway -> room centre', '2NP', [3.20, -0.03], [4.45, -0.03]],
   ['Master bedroom: hall door -> bed north side', '2NP', [3.12, -1.40], [4.00, -2.35]],
-  ['Green bedroom: door -> bed east side -> balcony door', '2NP', [2.40, 2.10], [1.52, 5.20]],
-  ['Study: door -> bed foot -> balcony door', '2NP', [3.27, 2.15], [4.00, 5.15]],
-  ['Mezzanine: stair landing -> piano stool / Christmas tree', '2NP', [0.30, -3.95], [0.65, -3.05]],
+  ['Kids room 2: door on the stair landing -> between bed and desk -> balcony door', '2NP', [2.27, 1.95], [1.50, 5.45]],
+  ['Kids room 1: door -> between bed and regal -> balcony door', '2NP', [3.27, 2.00], [3.95, 5.40]],
+  ['Gallery: stair landing -> piano stool', '2NP', [0.30, -3.95], [0.90, -3.45]],
 ];
 
 // Stair clear widths are measured from the build script treads/steps; the minimum walkable width is checked there.

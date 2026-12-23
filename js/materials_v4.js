@@ -7,7 +7,7 @@ import { plaidTexture, bwPatternTexture, foliageCardTexture, leafTexture, clumpT
 const PBR_DIR = 'textures/pbr/', CUSTOM_DIR = 'textures/custom/', LM_DIR = 'textures/lightmaps/';
 const SETS = {
   oak_parquet: PBR_DIR, lime_plaster: PBR_DIR, woven_rug: PBR_DIR, timber_frame: PBR_DIR, lawn_grass: PBR_DIR,
-  beton_sterka: CUSTOM_DIR, dining_oak: CUSTOM_DIR, bath_beige_tile: CUSTOM_DIR, bath_slate_tile: CUSTOM_DIR,
+  beton_sterka: CUSTOM_DIR, dining_oak: CUSTOM_DIR, bath_slate_tile: CUSTOM_DIR,
   // Round 1 photo-matched sets (assets_v4/make_textures_r1.py)
   porcelain_cream: CUSTOM_DIR, stierka_smooth: CUSTOM_DIR, corten_panel: CUSTOM_DIR, paver_grey: CUSTOM_DIR, roof_seam_burgundy: CUSTOM_DIR,
   sandstone_ashlar: CUSTOM_DIR, driveway_pavers: CUSTOM_DIR, fabric_weave: CUSTOM_DIR, leather_grain: CUSTOM_DIR, terry_towel: CUSTOM_DIR, shag_rug: CUSTOM_DIR,
@@ -24,11 +24,12 @@ const RULES = {
   Floor_Garage_Grey: ['beton_sterka', 0.5, true, { ns: 0.32, rough: 0.76 }],
   Plaster_Int_Warm: ['lime_plaster', 0.4, true], Plaster_White: ['lime_plaster', 0.4, true], Plaster_Ext_Cream: ['lime_plaster', 0.4, true],
   Wall_Warm_Cream: ['lime_plaster', 0.4, true], Wall_Mezz_Red: ['lime_plaster', 0.4, true], Wall_Master_Ochre: ['lime_plaster', 0.4, true],
-  Wall_Apple_Green: ['lime_plaster', 0.4, true], Wall_Study_Ochre: ['lime_plaster', 0.4, true], Stone_Beige_Plinth: ['lime_plaster', 0.4, true],
+  Wall_Apple_Green: ['lime_plaster', 0.4, true], Wall_Study_Ochre: ['lime_plaster', 0.4, true], Wall_Kids_Peach: ['lime_plaster', 0.4, true], Stone_Beige_Plinth: ['lime_plaster', 0.4, true],
   // three flush large-format matte corten panels 1.2 x 2.4 m (ref_38) — no raised grid
   Corten_Bronze: ['corten_panel', [0.8333, 0.4167], false, { ns: 0.22, rough: 0.72, env: 0.7, mul: [0.72, 1.15, 1.7] }],
-  Bath_Beige_Tile: ['bath_beige_tile', 0.8, false], Bath_Dark_Slate: ['bath_slate_tile', 0.6, false],
-  Tile_Patio: ['paver_grey', 0.8333, false, { ns: 0.8 }], Paver_Driveway: ['driveway_pavers', 0.8333, false, { ns: 0.9 }],
+  // large-format 60 x 30 wall tiles with soft cloudy veining + slate in the same format (ref_35 / ref_36); 60 x 60 on the floor (MESH_RULES)
+  Bath_Beige_Tile: ['porcelain_cream', [0.8333, 1.6667], false, { ns: 0.6, rough: 0.45, mul: [0.80, 0.72, 0.60] }], Bath_Dark_Slate: ['bath_slate_tile', [0.8333, 1.6667], false, { ns: 0.6, rough: 0.6, mul: [0.92, 1.0, 1.08] }],
+  Tile_Patio: ['paver_grey', 0.8333, false, { ns: 0.8, mul: [0.98, 1.0, 1.03] }], Paver_Driveway: ['driveway_pavers', 0.8333, false, { ns: 0.9 }],
   // burgundy standing-seam metal roof: texture seams run along V -> rotate 90 deg so they run DOWN the slope (world UV u = along slope)
   Roof_Clay_RedBrown: ['roof_seam_burgundy', 1.0, false, { rot: Math.PI / 2, rough: 0.5, env: 0.9, mul: [0.62, 0.74, 0.78] }],
   Timber_Gable_Orange: ['timber_frame', 0.7, true], Wood_Window_Frame: ['timber_frame', 0.7, true], Wood_Roof_Soffit: ['timber_frame', 0.7, true],
@@ -38,24 +39,27 @@ const RULES = {
   Leather_Black_Sofa: ['leather_grain', 5, true, { ns: 0.45, rough: 0.46, env: 1.1 }],
   Sofa_Base_Dark: ['leather_grain', 5, true, { ns: 0.3 }],
   Fabric_Pillow_Grey: FAB(), Fabric_Pillow_Lime: FAB(), Fabric_Pillow_Red: FAB(), Fabric_Pillow_Ochre: FAB(), Fabric_Pillow_Moss: FAB(), Fabric_Pillow_Taupe: FAB(),
-  Linen_Duvet_White: FAB(8, 0.4), Linen_Pillow_White: FAB(8, 0.4), Mattress_White: FAB(12, 0.3), Duvet_Sage: FAB(8, 0.45), Knit_Throw_Taupe: FAB(5, 0.9),
+  Linen_Duvet_White: FAB(8, 0.4), Linen_Pillow_White: FAB(8, 0.4), Mattress_White: FAB(12, 0.3), Duvet_Sage: FAB(8, 0.45), Jersey_Taupe: FAB(12, 0.3), Basket_Woven_Cream: ['woven_rug', 6, true], Office_Black_Mesh: FAB(14, 0.4), Knit_Throw_Taupe: FAB(5, 0.9),
   Fabric_Charcoal: FAB(), Fabric_Taupe: FAB(), Vazka_Grey_Pillow: FAB(),
   Terry_Towel_White: ['terry_towel', 6.667, true, { ns: 0.9 }], Terry_Towel_Aqua: ['terry_towel', 6.667, true, { ns: 0.9 }],
   Rug_Shag_Cream: ['shag_rug', 2.5, false, { ns: 1.0 }], Rug_Woven_Grey: ['woven_rug', 1.4, true], Placemat_Woven_Charcoal: ['woven_rug', 5, true],
   Wood_Teak_Honey: ['dining_oak', 0.8, true, { rough: 0.5 }],
-  Bark_Conifer: ['timber_frame', 2.0, true, { ns: 1.0 }], Gravel_Strip: ['beton_sterka', 1.5, true, { ns: 1.0 }],
+  Bark_Conifer: ['timber_frame', 2.0, true, { ns: 1.0 }], Gravel_Strip: ['beton_sterka', 1.5, true, { ns: 1.0 }], Rock_Boulder: ['beton_sterka', 1.2, true, { ns: 1.0 }], Soil_Mulch: ['shag_rug', 2.2, true, { ns: 1.0 }],
   Console_Stone_Panel: ['stierka_smooth', 1.5, true, { ns: 0.6 }],
 };
 // per-mesh overrides: [mesh-name regex, material name (null = any), rule]
 const SAND = ['sandstone_ashlar', 0.6667, false, { ns: 0.9, rough: 0.88 }];
+const DARK_STONE = ['sandstone_ashlar', 0.6667, false, { ns: 1.0, rough: 0.95, mul: [0.20, 0.19, 0.19] }];      // weathered chimney (ref_08 / ref_12)
 const MESH_RULES = [
-  [/^Entry_Step/, 'Paver_Driveway', ['paver_grey', 0.8333, false]],
-  [/^West_(Outdoor_Fireplace_(Base|Box|Hood)|Chimney_Stack)/, null, SAND],            // sandstone outdoor fireplace + chimney (ref_12)
-  [/^Roof_Chimney_Small/, 'Chimney_Dark_Stone', SAND],
+  [/^Entry_Step/, 'Paver_Driveway', ['porcelain_cream', 1.6667, false, { ns: 0.7, rough: 0.55 }]],               // light tiled front steps (ref_02)
+  [/^Floor_2NP_Slab_Bath/, null, ['porcelain_cream', 0.8333, false, { ns: 0.6, rough: 0.42, mul: [0.74, 0.66, 0.55] }]],
+  // beige split stone wherever the photos show it: fireplace surround, terrace curb + steps, foundation band, garage front, entrance pier, cellar
+  [/^(West_Outdoor_Fireplace_Base|Patio_West_(Curb|Step)|Patio_Plinth_Cladding|Plinth_1NP_West|Garage_Wall_\w+_Cladding|Front_Stone_Pier|Sklep_Stone_Lower)/, 'Stone_Beige_Plinth', SAND],
+  [/^(West_Chimney_Stack|Roof_Chimney_Small)/, 'Chimney_Dark_Stone', DARK_STONE],
 ];
 // procedural canvas sets (generated in proc_textures.js)
-const CARD = { Foliage_Spruce_Blue: 'spruce', Foliage_Pine_Gold: 'pine', Foliage_Larch: 'larch', Foliage_Thuja_Card: 'thuja', Foliage_Grass_Ornamental: 'grass' };
-const CLUMP = { Foliage_Boxwood: 2.6, Foliage_Juniper: 2.2, Foliage_Thuja: 1.6, Foliage_Spruce_Core: 2.0 };
+const CARD = { Foliage_Spruce_Blue: 'spruce', Foliage_Spruce_Dark: 'spruce', Foliage_Spruce_Green: 'spruce', Foliage_Pine_Gold: 'pine', Foliage_Larch: 'larch', Foliage_Thuja_Card: 'thuja', Foliage_Grass_Ornamental: 'grass' };
+const CLUMP = { Foliage_Boxwood: 2.6, Foliage_Juniper: 2.2, Foliage_Thuja: 1.6, Foliage_Spruce_Core: 2.0, Foliage_Heather: 3.0 };
 const LEAF = { Leaf_Bamboo_Green: [96, 150, 64], Leaf_Snake_Green: [40, 78, 44], Leaf_Snake_Edge: [170, 176, 80] };
 
 const srgbToLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -301,6 +305,8 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
     if (n === 'Console_Grey_Front') return phys({ name: n, color: 0xa9bab1, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.0 });   // pale grey-green glass flap (ref_38)
     if (n === 'Plastic_Shell_White') return phys({ name: n, color: 0xeeedea, roughness: 0.34, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3, side: THREE.DoubleSide });
     if (n === 'Fabric_Sheer_Curtain') return new THREE.MeshStandardMaterial({ name: n, color: 0xf6f1e6, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false });
+    if (n === 'Fabric_Sheer_Warm') return new THREE.MeshStandardMaterial({ name: n, color: 0xf3c79c, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });   // peach / orange sheers (ref_24)
+    if (n === 'Wardrobe_Panel_White') return phys({ name: n, color: 0xdfe3dc, roughness: 0.3, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.8 });   // back-lacquered milk glass of the sliding doors (ref_34)
     if (/^Chrome_Polished$/.test(n)) return Object.assign(src.clone(), { metalness: 0.95, roughness: 0.1 });
     if (/^(Chrome_Brushed|Stainless_Brushed|Steel_Brushed|Alu_Brushed|Oven_Stainless|Fireplace_Insert_Steel|Solar_Alu_Frame)$/.test(n)) {
       const m = src.clone(); m.metalness = 0.92; m.roughness = THREE.MathUtils.clamp(src.roughness, 0.14, 0.28); m.envMapIntensity = 1.3; return m;
