@@ -1,7 +1,7 @@
 // devices.js — smart-home registry, 3D device pins, inline control card, drawer, whole-house scene presets.
 import * as THREE from 'three';
 
-const ROOM_LABEL = { exterior: 'Exterior', balcony: 'Balcony', living: 'Living room', kitchen: 'Kitchen & Dining', mezzanine: 'Mezzanine', master: 'Master bedroom', bath: 'Bathroom', green: 'Green bedroom', study: 'Study', garage: 'Garage', patio: 'Patio' };
+const ROOM_LABEL = { exterior: 'Exteriér', balcony: 'Balkon', living: 'Obývací pokoj', kitchen: 'Kuchyně', mezzanine: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Zelený pokoj', study: 'Pracovna', garage: 'Garáž', patio: 'Terasa' };
 
 export function createDevices(ctx) {
   const { camera, renderer, $, fx, cutaway, ROOMS } = { ...ctx, fx: ctx.fx };
@@ -10,24 +10,25 @@ export function createDevices(ctx) {
   // ------------------------------------------------------------ registry
   const L = (id, name, room, showOn, fixture, watts, pin, extra = {}) => ({ id, name, room, showOn, type: 'light', fixture, watts, pin: new THREE.Vector3(...pin), on: false, level: 0.8, ...extra });
   const devices = [
-    L('living', 'Living Lights', 'living', ['1NP'], 'living', 38, [-2.40, 2.75, -3.40]),
-    { id: 'tv', name: 'OLED TV', room: 'living', showOn: ['1NP'], type: 'tv', watts: 110, pin: new THREE.Vector3(-5.20, 2.05, -2.35), on: false, level: 1 },   // wall-mounted OLED TV, North of the Corten chimney breast
-    { id: 'vacuum', name: 'Robot Vacuum', room: 'living', showOn: ['1NP'], type: 'vacuum', watts: 32, pin: new THREE.Vector3(-4.85, 0.55, -5.00), on: false, level: 1, follow: true },
-    L('kitchenPendant', 'Kitchen Pendant', 'kitchen', ['1NP'], 'kitchen', 30, [-4.30, 2.5, 4.3]),
-    L('dining', 'Dining Light', 'kitchen', ['1NP'], 'dining', 36, [-4.02, 2.5, 0.20]),
-    L('mezz', 'Mezzanine Lamp', 'mezzanine', ['2NP'], 'mezz', 14, [1.2, 3.5, -3.4]),
-    L('master', 'Master Bedside Lamps', 'master', ['2NP'], 'master', 16, [5.15, 2.95, -3.45]),
-    L('bath', 'Bathroom Mirror Light', 'bath', ['2NP'], 'bath', 18, [5.15, 3.45, 0.62]),
-    L('green', 'Green Room Light', 'green', ['2NP'], 'green', 18, [1.4, 4.0, 3.65]),
-    L('study', 'Study Desk Lamp', 'study', ['2NP'], 'study', 8, [3.05, 3.3, 4.95]),
-    L('balcony', 'Balcony Lantern', 'balcony', ['ext', '2NP'], 'balcony', 10, [2.75, 3.0, 6.0]),
-    { id: 'garageDoor', name: 'Garage Door', room: 'garage', showOn: ['ext', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(3.40, 1.7, 6.0), on: false, level: 1, actions: [['Open', 1], ['Close', 0]] },
-    L('garageLight', 'Garage Light', 'garage', ['garage'], 'garage', 40, [2.85, 0.95, 1.8]),
-    { id: 'fire', name: 'Outdoor Grill Fire', room: 'patio', showOn: ['ext'], type: 'fire', watts: 0, pin: new THREE.Vector3(-7.6, 2.4, -4.8), on: false, level: 1 },
-    { id: 'strings', name: 'Patio String Light', room: 'patio', showOn: ['ext'], type: 'strings', watts: 25, pin: new THREE.Vector3(-7.05, 2.7, -0.35), on: false, level: 0.8 },
-    { id: 'ac', name: 'Wallachian AC / Heat Pump', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.3, -3.0) + 1.05, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
+    L('living', 'Světla v obýváku', 'living', ['1NP'], 'living', 38, [-2.40, 2.75, -3.40]),
+    { id: 'tv', name: 'Televize', room: 'living', showOn: ['1NP'], type: 'tv', watts: 110, pin: new THREE.Vector3(-5.20, 2.05, -2.35), on: false, level: 1 },   // wall-mounted OLED TV, North of the Corten chimney breast
+    { id: 'vacuum', name: 'Robotický vysavač', room: 'living', showOn: ['1NP'], type: 'vacuum', watts: 32, pin: new THREE.Vector3(-4.85, 0.55, -5.00), on: false, level: 1, follow: true },
+    { id: 'hearth', name: 'Krb', room: 'living', showOn: ['1NP'], type: 'hearth', watts: 0, pin: new THREE.Vector3(-5.10, 1.30, -3.75), on: false, level: 1 },   // Corten fireplace insert
+    L('kitchenPendant', 'Světlo v kuchyni', 'kitchen', ['1NP'], 'kitchen', 30, [-4.30, 2.5, 4.3]),
+    L('dining', 'Světlo nad stolem', 'kitchen', ['1NP'], 'dining', 36, [-4.02, 2.5, 0.20]),
+    L('mezz', 'Lampa na galerii', 'mezzanine', ['2NP'], 'mezz', 14, [1.2, 3.5, -3.4]),
+    L('master', 'Noční lampičky', 'master', ['2NP'], 'master', 16, [5.15, 2.95, -3.45]),
+    L('bath', 'Světlo u zrcadla', 'bath', ['2NP'], 'bath', 18, [5.15, 3.45, 0.62]),
+    L('green', 'Světlo v zeleném pokoji', 'green', ['2NP'], 'green', 18, [1.4, 4.0, 3.65]),
+    L('study', 'Stolní lampa', 'study', ['2NP'], 'study', 8, [3.05, 3.3, 4.95]),
+    L('balcony', 'Lucerna na balkoně', 'balcony', ['ext'], 'balcony', 10, [2.75, 3.0, 6.0]),
+    { id: 'garageDoor', name: 'Garážová vrata', room: 'garage', showOn: ['ext', '1NP', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(3.40, 1.7, 6.0), on: false, level: 1, actions: [['Otevřít', 1], ['Zavřít', 0]] },
+    L('garageLight', 'Světlo v garáži', 'garage', ['1NP', 'garage'], 'garage', 40, [2.85, 0.95, 1.8]),
+    { id: 'fire', name: 'Venkovní krb', room: 'patio', showOn: ['ext'], type: 'fire', watts: 0, pin: new THREE.Vector3(-6.45, 2.55, -3.75), on: false, level: 1 },
+    { id: 'strings', name: 'Světla na terase', room: 'patio', showOn: ['ext'], type: 'strings', watts: 25, pin: new THREE.Vector3(-7.05, 2.7, -0.35), on: false, level: 0.8 },
+    { id: 'ac', name: 'Tepelné čerpadlo', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.3, -3.0) + 1.05, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
   ];
-  const SHORT = {'living': 'Living', 'tv': 'OLED TV', 'vacuum': 'Robot', 'kitchenPendant': 'Kitchen', 'dining': 'Dining', 'mezz': 'Mezzanine', 'master': 'Master', 'bath': 'Bath', 'green': 'Green', 'study': 'Study', 'balcony': 'Balcony', 'garageDoor': 'Garage Door', 'garageLight': 'Garage Light', 'fire': 'Grill', 'strings': 'Patio', 'ac': 'Heat Pump'};
+  const SHORT = { living: 'Světla', tv: 'Televize', vacuum: 'Vysavač', hearth: 'Krb', kitchenPendant: 'Kuchyně', dining: 'Jídelna', mezz: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Pokoj', study: 'Pracovna', balcony: 'Balkon', garageDoor: 'Vrata', garageLight: 'Garáž', fire: 'Venkovní krb', strings: 'Terasa', ac: 'Čerpadlo' };
   devices.forEach((d) => { d.short = SHORT[d.id] || d.name; });
   const byId = Object.fromEntries(devices.map((d) => [d.id, d]));
   devices.find((d) => d.id === 'strings').showOn = []; // string lights are drawer-only (no pin)
@@ -47,6 +48,7 @@ export function createDevices(ctx) {
       case 'tv': fx.tv.setOn(d.on); break;
       case 'vacuum': fx.vacuum.setOn(d.on); break;
       case 'fire': fx.fire.setOn(d.on); break;
+      case 'hearth': fx.hearth.setOn(d.on); break;
       case 'door': cutaway.toggleDoor(d.on); break;
       case 'climate': fx.heatpump.setLevel(d.on ? Math.max(0.35, (d.value - 15) / 10) : 0); break;
     }
@@ -57,26 +59,40 @@ export function createDevices(ctx) {
   }
 
   // ------------------------------------------------------------ scene presets
-  const c = (h) => h;
+  // Diffuse light of the house comes from the Cycles bake: dusk = day / blue-hour cross-fade, key = its exposure, tint = its grade.
+  // sun azimuth: sun.position = (sin az, ., cos az). az -2.21, el 0.489 (28 deg) = the bake sun (bake_lightmaps_v4.py) for everything unbaked.
+  const ALL_OFF = { living: [0], kitchenPendant: [0], dining: [0], mezz: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], hearth: [0], tv: [0], vacuum: [0], ac: [0, 0.3, 20], garageDoor: [0], garageLight: [0] };
+  const dev = (o) => ({ ...ALL_OFF, ...o });
+  const BAKE_SUN = { sunAz: -2.21, sunEl: 0.489 };
   const PRESETS = {
-    morning: { env: { lmInt: 1.15, aoInt: 0.75, sunAz: 1.25, sunEl: 0.28, sunInt: 2.1, sunCol: 0xffcf9a, hemiInt: 0.38, envInt: 0.5, exposure: 1.0, top: 0x6f97cf, mid: 0xf1c7a2, hor: 0xffdcc0, hemiSky: 0xffe2c8, hemiGnd: 0x4a5a34, fogNear: 55 },
-      dev: { living: [1, 0.35], kitchenPendant: [1, 0.7], dining: [1, 0.4], bath: [1, 0.8], master: [0], mezz: [0], tv: [0], vacuum: [0], ac: [1, 0.5, 21.5], balcony: [0], garageDoor: [0], garageLight: [0], fire: [0], strings: [0], green: [0], study: [0] } },
-    day: { env: { lmInt: 1.15, aoInt: 1.05, sunAz: 0.75, sunEl: 0.95, sunInt: 3.0, sunCol: 0xffe6bd, hemiInt: 0.24, envInt: 0.5, exposure: 0.95, top: 0x3d7fd0, mid: 0x8fc0ee, hor: 0xd8e8f0, hemiSky: 0xcfe3ff, hemiGnd: 0x3b4a2c, fogNear: 95 },
-      dev: { living: [0], kitchenPendant: [0], dining: [0], bath: [0], master: [0], mezz: [0], tv: [0], vacuum: [1], ac: [0, 0.3, 20], balcony: [0], garageDoor: [0], garageLight: [0], fire: [0], strings: [0], green: [0], study: [0] } },
-    dinner: { night: true, dusk: 0.5, env: { lmInt: 0.14, aoInt: 1.05, sunAz: -1.05, sunEl: 0.07, sunInt: 0.16, sunCol: 0xff9548, hemiInt: 0.07, envInt: 0.09, exposure: 0.95, top: 0x161e2e, mid: 0x2a2b3f, hor: 0x5a4036, hemiSky: 0xffa070, hemiGnd: 0x2c2518, fogNear: 50 }, glass: 0.5,
-      dev: { living: [1, 0.18], kitchenPendant: [1, 0.5], dining: [1, 1], mezz: [1, 0.3], bath: [0], master: [0], tv: [0], vacuum: [0], ac: [1, 0.4, 21.5], balcony: [1, 0.8], strings: [1, 0.9], fire: [1], garageDoor: [0], garageLight: [0], green: [0], study: [0] } },
-    evening: { night: true, dusk: 0.45, env: { lmInt: 0.10, aoInt: 1.05, sunAz: -0.5, sunEl: -0.04, sunInt: 0.0, sunCol: 0x6f7fd0, hemiInt: 0.05, envInt: 0.07, exposure: 0.95, top: 0x0b1020, mid: 0x161e2e, hor: 0x2a3146, hemiSky: 0x5f6fc0, hemiGnd: 0x161a24, fogNear: 40 }, glass: 0.9,
-      dev: { living: [1, 0.8], kitchenPendant: [1, 0.6], dining: [1, 0.5], mezz: [1, 0.7], master: [1, 0.6], bath: [1, 0.5], green: [1, 0.5], study: [1, 0.6], balcony: [1, 1], strings: [1, 0.8], fire: [1], tv: [0], vacuum: [0], ac: [1, 0.5, 22], garageDoor: [0], garageLight: [0] } },
-    movie: { env: { lmInt: 0.15, aoInt: 0.9, sunAz: -0.4, sunEl: 0.55, sunInt: 0.22, sunCol: 0x7f96d0, hemiInt: 0.14, envInt: 0.12, exposure: 1.32, top: 0x05080f, mid: 0x0b1428, hor: 0x1b2540, hemiSky: 0x4f63a0, hemiGnd: 0x15181c, fogNear: 40 },
-      dev: { living: [1, 0.08], tv: [1], mezz: [1, 0.15], kitchenPendant: [0], dining: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], vacuum: [0], ac: [1, 0.5, 22], garageDoor: [0], garageLight: [0] } },
-    away: { env: { lmInt: 1.15, aoInt: 0.75, sunAz: 0.4, sunEl: 0.8, sunInt: 1.25, sunCol: 0xe8eef5, hemiInt: 0.5, envInt: 0.55, exposure: 1.0, top: 0x7d8da0, mid: 0xa9b5c1, hor: 0xc6ced4, hemiSky: 0xd5dde6, hemiGnd: 0x3b4a2c, fogNear: 45 },
-      dev: { living: [0], kitchenPendant: [0], dining: [0], mezz: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], tv: [0], vacuum: [1], ac: [1, 0.15, 16], garageDoor: [0], garageLight: [0] } },
+    // Ráno — low warm sun from the East-South-East, peach horizon, kitchen + bath lit
+    morning: { env: { key: 0.88, tint: 0xfff0e2, dusk: 0, glow: 0.3, glowCol: 0xffc28e, sunAz: 1.96, sunEl: 0.27, sunInt: 3.2, sunCol: 0xffcf9a, hemiInt: 0.7, envInt: 0.45, top: 0x6f97cf, mid: 0xf1c7a2, hor: 0xffdcc0, hemiSky: 0xffe2c8, hemiGnd: 0x4a5a34, fogNear: 55 },
+      dev: dev({ living: [1, 0.3], kitchenPendant: [1, 0.7], dining: [1, 0.35], bath: [1, 0.8], ac: [1, 0.5, 21.5] }) },
+    // Odpoledne — the baked golden afternoon, long shafts through the patio doors, robot vacuum running
+    day: { env: { ...BAKE_SUN, key: 1.0, tint: 0xffffff, dusk: 0, glow: 0, sunInt: 4.4, sunCol: 0xffd9a8, hemiInt: 0.85, envInt: 0.45, top: 0x3d7fd0, mid: 0x8fc0ee, hor: 0xd8e8f0, hemiSky: 0xcfe3ff, hemiGnd: 0x3b4a2c, fogNear: 95 },
+      dev: dev({ vacuum: [1] }) },
+    // Západ slunce — the sun glides down to the West-North-West horizon, first lamps on
+    sunset: { dusk: 0.35, env: { key: 0.8, tint: 0xffe2c4, dusk: 0.3, glow: 1.0, glowCol: 0xff7a3a, sunAz: -1.35, sunEl: 0.07, sunInt: 2.6, sunCol: 0xff8a3c, hemiInt: 0.35, envInt: 0.3, top: 0x34477c, mid: 0xc98a78, hor: 0xffb070, hemiSky: 0xffb080, hemiGnd: 0x3a3020, fogNear: 60 }, glass: 0.25,
+      dev: dev({ living: [1, 0.35], kitchenPendant: [1, 0.5], dining: [1, 0.7], hearth: [1], balcony: [1, 0.6], strings: [1, 0.7], ac: [1, 0.4, 21.5] }) },
+    // Večer — blue hour: Cycles dusk bake (small practicals + hearth + path lights), twilight sky, glowing windows from outside
+    evening: { night: true, dusk: 1.0, env: { key: 0.55, tint: 0xffffff, dusk: 1.0, glow: 0.85, glowCol: 0xff8548, sunAz: -1.2, sunEl: -0.08, sunInt: 0.0, sunCol: 0x6f7fd0, hemiInt: 0.3, envInt: 0.26, top: 0x0d1630, mid: 0x26365e, hor: 0x7a5a66, hemiSky: 0x6b7fc0, hemiGnd: 0x1a1d22, fogNear: 40 }, glass: 0.85,
+      dev: dev({ living: [1, 0.8], kitchenPendant: [1, 0.6], dining: [1, 0.6], mezz: [1, 0.7], master: [1, 0.6], bath: [1, 0.5], green: [1, 0.5], study: [1, 0.6], balcony: [1, 1], strings: [1, 0.8], fire: [1], hearth: [1], garageLight: [1, 0.5], ac: [1, 0.5, 22] }) },
+    // Kino — dark living room, only the TV + a whisper of lamp light
+    movie: { night: true, dusk: 0.5, env: { key: 0.2, tint: 0xdfe6ff, dusk: 1.0, glow: 0.2, glowCol: 0x6a5a8a, sunAz: -0.4, sunEl: -0.3, sunInt: 0.0, sunCol: 0x7f96d0, hemiInt: 0.15, envInt: 0.12, top: 0x05080f, mid: 0x0b1428, hor: 0x1b2540, hemiSky: 0x4f63a0, hemiGnd: 0x15181c, fogNear: 40 }, glass: 0.3,
+      dev: dev({ living: [1, 0.08], tv: [1], mezz: [1, 0.15], ac: [1, 0.5, 22] }) },
+    // Pryč — soft overcast day, everything off, eco heating, robot cleaning
+    away: { env: { key: 0.8, tint: 0xf0f3fa, dusk: 0, glow: 0, sunAz: -2.0, sunEl: 0.8, sunInt: 1.6, sunCol: 0xe8eef5, hemiInt: 1.3, envInt: 0.5, top: 0x7d8da0, mid: 0xa9b5c1, hor: 0xc6ced4, hemiSky: 0xd5dde6, hemiGnd: 0x3b4a2c, fogNear: 45 },
+      dev: dev({ vacuum: [1], ac: [1, 0.15, 16] }) },
+    // Ukázka — the 1NP maquette in the baked afternoon light with the practical lamps glowing softly
+    showcase: { fly: '1NP', env: { ...BAKE_SUN, key: 1.0, tint: 0xffffff, dusk: 0, glow: 0, sunInt: 4.4, sunCol: 0xffd9a8, hemiInt: 0.85, envInt: 0.45, top: 0x5a8ed0, mid: 0xa8cbea, hor: 0xe4ece9, hemiSky: 0xe8eeff, hemiGnd: 0x4a4436, fogNear: 95 },
+      dev: dev({ living: [1, 0.25], dining: [1, 0.25], mezz: [1, 0.25], master: [1, 0.25], study: [1, 0.25], hearth: [1] }) },
   };
   let currentPreset = 'day';
   // warm interior light spilling out of the windows (evening / dinner): emissive on the shell glass
   const glassMats = new Set();
   ctx.cutaway.world.traverse((o) => { if (o.isMesh && o.material && /glass/i.test(o.material.name) && o.material.emissive) glassMats.add(o.material); });
-  function setGlassGlow(v) { glassMats.forEach((m) => { m.emissive.setHex(0xffa850); m.emissiveIntensity = v; }); }
+  let glassGlow = 0, glassNow = -1;   // seen from outside only: inside the dioramas the window cards show the sky instead
+  function applyGlassGlow() { const v = cutaway.floor === 'ext' ? glassGlow : 0; if (v === glassNow) return; glassNow = v; glassMats.forEach((m) => { m.emissive.setHex(0xffa850); m.emissiveIntensity = v * (m.opacity > 0.5 ? 0.35 : 0.45); }); }
   function setPreset(name, immediate = false) {
     const p = PRESETS[name]; if (!p) return false;
     currentPreset = name;
@@ -87,9 +103,10 @@ export function createDevices(ctx) {
       Object.assign(d, patch); applyDevice(d);
     }
     ctx.setEnvironment({ ...p.env }, immediate);
-    setGlassGlow(p.glass || 0);
+    glassGlow = p.glass || 0; applyGlassGlow();
     if (ctx.studio) ctx.studio.setNight(!!p.night);
     if (ctx.fx && ctx.fx.setDusk) ctx.fx.setDusk(p.dusk || 0);
+    if (p.fly && !immediate && ctx.setFloor) ctx.setFloor(p.fly);
     doc.querySelectorAll('#presetDock button').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === name));
     refreshAll(); return true;
   }
@@ -103,11 +120,26 @@ export function createDevices(ctx) {
     const on = devices.filter((d) => d.on).length;
     let w = 160; for (const d of devices) w += watts(d);
     const ac = byId.ac; const temp = ac.on ? ac.value : 19.0 + (currentPreset === 'day' ? 1.2 : 0);
-    tOn.textContent = `${on} of ${devices.length} on`;
-    tTemp.textContent = `${temp.toFixed(1)}°C`;
-    tKw.textContent = `${(w / 1000).toFixed(2)} kW`;
+    tOn.textContent = `Zapnuto ${on} z ${devices.length}`;
+    tTemp.textContent = `${temp.toFixed(1).replace('.', ',')} °C`;
+    tKw.textContent = `${(w / 1000).toFixed(2).replace('.', ',')} kW`;
+  }
+  // light zones of the baked shader: [device ids, box (glTF m), lamp position, reach r]
+  const HALL = [-5.42, 0, -5.22, -0.10, 2.75, 2.95];
+  const ZONES = [
+    [['living'], HALL, [-2.40, 1.8, -3.40], 2.5], [['dining'], HALL, [-4.02, 1.8, 0.20], 2.2], [['kitchenPendant'], [-5.45, 0, 2.2, -3.05, 2.5, 5.80], [-4.6, 1.5, 4.6], 1.7],
+    [['mezz'], [0.05, 1.5, -5.21, 2.38, 3.9, -1.0], [0.4, 3.1, -4.9], 2.6], [['master'], [2.52, 1.5, -5.21, 5.51, 3.9, -1.9], [5.2, 2.3, -3.45], 2.8],
+    [['bath'], [3.76, 1.5, -1.79, 5.51, 3.9, 1.54], [5.1, 3.2, 0.6], 2.4], [['green'], [0.10, 1.5, 1.62, 2.72, 3.9, 5.72], [1.4, 3.6, 3.65], 3.0],
+    [['study'], [2.84, 1.5, 1.66, 5.51, 3.9, 5.79], [3.05, 2.6, 4.95], 2.2], [['garageLight'], [0.0, -1.2, -5.21, 5.52, 1.38, 5.72], [2.85, 0.4, 1.4], 4.0],
+    [['hearth'], HALL, [-4.8, 0.6, -3.75], 1.4],
+  ];
+  const mv4 = ctx.materialsV4;
+  ZONES.forEach(([, box, pos, r], i) => mv4.defineRoom(i, { box, pos, r }));
+  function refreshZones() {
+    ZONES.forEach(([ids], i) => { const lv = Math.max(...ids.map((id) => (byId[id].on ? byId[id].level : 0))); mv4.setRoomLevel(i, ids[0] === 'hearth' ? lv * 0.6 : lv * 0.75, { color: ids[0] === 'hearth' ? 0xff8a3c : 0xffb46b }); });
   }
   function refreshRoomLight() {
+    refreshZones();
     const room = ctx.app.currentRoom; const r = ROOMS[room];
     let sum = 0;
     for (const d of devices) if ((d.type === 'light') && d.on && (d.room === room || (room === 'kitchen' && d.room === 'kitchen'))) sum += d.level;
@@ -117,12 +149,24 @@ export function createDevices(ctx) {
       roomL.color.setHex(room === 'garage' || room === 'green' || room === 'bath' ? 0xf0f4ff : 0xffc27a);
     } else roomL.intensity = 0;
     if (byId.tv.on) { accent.position.set(-4.3, 1.3, -4.0); accent.intensity = 7; accent.color.setHex(0x9bbcff); }
-    else if (currentPreset === 'dinner' && byId.dining.on) { accent.position.set(-4.02, 2.0, 0.20); accent.intensity = 14; accent.color.setHex(0xffc060); } // golden pool over the Minotti table
     else if (currentPreset === 'evening' && byId.balcony.on) { accent.position.set(1.8, 4.2, 7.0); accent.intensity = 9; accent.color.setHex(0xffb060); } // balcony lantern glow
     else accent.intensity = 0;
   }
 
   // ------------------------------------------------------------ pins
+  // tap / Enter = toggle the device, long press / right click = detail card
+  const LONG_MS = 450;
+  function bindPin(b, d) {
+    let timer = 0, long = false, x0 = 0, y0 = 0;
+    const stop = () => { clearTimeout(timer); timer = 0; b.classList.remove('is-pressed'); };
+    b.title = 'Klepnutím přepnete, podržením otevřete detail';
+    b.addEventListener('pointerdown', (e) => { if (e.button) return; long = false; x0 = e.clientX; y0 = e.clientY; b.classList.add('is-pressed'); timer = setTimeout(() => { long = true; stop(); openCard(d.id); }, LONG_MS); });
+    b.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) { stop(); long = true; } });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); stop(); long = true; openCard(d.id); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); if (long) { long = false; return; } toggle(d.id); });
+  }
+  function toggle(id) { set(id, { on: !byId[id].on }); }
   const layer = $('#pinLayer');
   const pins = new Map();
   for (const d of devices) {
@@ -130,25 +174,27 @@ export function createDevices(ctx) {
     const dot = doc.createElement('i'), lbl = doc.createElement('span'), st = doc.createElement('em');
     dot.className = 'pin-dot'; lbl.className = 'pin-label'; lbl.textContent = d.short; st.className = 'pin-state';
     b.append(dot, lbl, st);
-    b.addEventListener('click', (e) => { e.stopPropagation(); openCard(d.id); });
+    bindPin(b, d);
     layer.appendChild(b);
     pins.set(d.id, { el: b, st, x: -999, y: -999, shown: false, vis: false, occ: false, on: null, txt: '' });
   }
   let pinsEnabled = true;
   const v3 = new THREE.Vector3(), ray = new THREE.Raycaster(), dirv = new THREE.Vector3();
   let frameN = 0;
-  const meshVisible = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
-  function occlusion() {
-    const blockers = cutaway.struct.filter(meshVisible);
-    for (const d of devices) {
-      const p = pins.get(d.id); if (!p.shown) { p.occ = false; continue; }
-      dirv.copy(d.pin).sub(camera.position); const dist = dirv.length(); dirv.normalize();
-      ray.set(camera.position, dirv); ray.far = dist - 0.25;
-      p.occ = ray.intersectObjects(blockers, false).length > 0;
-    }
+  function occlusion() {   // one pin per call (round robin): raycasts against the merged shell are not free
+    const d = devices[frameN % devices.length], p = pins.get(d.id);
+    if (!p.shown) { p.occ = false; return; }
+    dirv.copy(d.pin).sub(camera.position); const dist = dirv.length(); dirv.normalize();
+    ray.set(camera.position, dirv); ray.far = dist - 0.25;
+    p.occ = !!cutaway.firstHit(ray);
   }
+  // pins fade while the view is being orbited (150 ms out, back 600 ms after the gesture ends)
+  { let armed = false, back = 0;
+    ctx.controls.addEventListener('start', () => { armed = true; clearTimeout(back); });
+    ctx.controls.addEventListener('change', () => { if (armed) { armed = false; layer.classList.add('is-orbiting'); } });
+    ctx.controls.addEventListener('end', () => { armed = false; clearTimeout(back); back = setTimeout(() => layer.classList.remove('is-orbiting'), 600); }); }
   function updatePins() {
-    if ((frameN++ % 6) === 0) occlusion();
+    frameN++; occlusion(); applyGlassGlow();
     const w = window.innerWidth, h = window.innerHeight, fl = cutaway.floor;
     for (const d of devices) {
       const p = pins.get(d.id);
@@ -168,8 +214,8 @@ export function createDevices(ctx) {
       const show = visible && !p.occ;
       if (show !== p.vis) { p.vis = show; p.el.classList.toggle('is-visible', show); p.el.classList.toggle('is-hidden', !show); }
       if (d.on !== p.on) { p.on = d.on; p.el.classList.toggle('is-on', d.on); }
-      const txt = d.type === 'door' ? (d.on ? 'Open' : 'Closed') : (d.on ? 'On' : 'Off');
-      if (txt !== p.txt) { p.txt = txt; p.st.textContent = txt; }
+      const txt = d.type === 'door' ? (d.on ? 'Otevřeno' : 'Zavřeno') : (d.on ? 'Zapnuto' : 'Vypnuto');
+      if (txt !== p.txt) { p.txt = txt; p.st.textContent = txt; p.el.setAttribute('aria-label', `${d.name}: ${txt}`); p.el.setAttribute('aria-pressed', String(d.on)); }
     }
   }
 
@@ -178,23 +224,23 @@ export function createDevices(ctx) {
   const slWrap = $('#cardSliderWrap'), sl = $('#cardSlider'), slOut = $('#cardSliderOut'), slLabel = $('#cardSliderLabel'), cardActions = $('#cardActions');
   let selected = null; let cardX = 0, cardY = 0;
   const stateText = (d) => {
-    if (d.type === 'door') return d.on ? 'Open' : 'Closed';
-    if (d.type === 'vacuum') return d.on ? 'Cleaning' : 'Docked';
-    if (d.type === 'climate') return d.on ? `Heating · ${d.value.toFixed(1)}°C` : 'Off';
-    if (d.type === 'light' || d.type === 'strings') return d.on ? `On · ${Math.round(d.level * 100)}%` : 'Off';
-    return d.on ? 'On' : 'Off';
+    if (d.type === 'door') return d.on ? 'Otevřeno' : 'Zavřeno';
+    if (d.type === 'vacuum') return d.on ? 'Uklízí' : 'V dokovací stanici';
+    if (d.type === 'climate') return d.on ? `Topí · ${d.value.toFixed(1).replace('.', ',')} °C` : 'Vypnuto';
+    if (d.type === 'light' || d.type === 'strings') return d.on ? `Zapnuto · ${Math.round(d.level * 100)} %` : 'Vypnuto';
+    return d.on ? 'Zapnuto' : 'Vypnuto';
   };
   function fillCard(d) {
     cardName.textContent = d.name; cardRoom.textContent = ROOM_LABEL[d.room] || d.room;
-    cardToggle.setAttribute('aria-checked', String(d.on)); cardState.textContent = stateText(d);
+    cardToggle.setAttribute('aria-checked', String(d.on)); cardToggle.setAttribute('aria-label', d.name); cardState.textContent = stateText(d);
     const hasSlider = d.type === 'light' || d.type === 'strings' || d.type === 'climate';
     slWrap.hidden = !hasSlider;
     if (hasSlider) {
-      if (d.type === 'climate') { sl.min = 16; sl.max = 26; sl.step = 0.5; sl.value = d.value; slLabel.textContent = 'Setpoint'; slOut.textContent = `${d.value.toFixed(1)}°C`; }
-      else { sl.min = 5; sl.max = 100; sl.step = 1; sl.value = Math.round(d.level * 100); slLabel.textContent = 'Brightness'; slOut.textContent = `${Math.round(d.level * 100)}%`; }
+      if (d.type === 'climate') { sl.min = 16; sl.max = 26; sl.step = 0.5; sl.value = d.value; slLabel.textContent = 'Teplota'; slOut.textContent = `${d.value.toFixed(1).replace('.', ',')} °C`; }
+      else { sl.min = 5; sl.max = 100; sl.step = 1; sl.value = Math.round(d.level * 100); slLabel.textContent = 'Jas'; slOut.textContent = `${Math.round(d.level * 100)} %`; }
     }
     cardActions.textContent = '';
-    const acts = d.type === 'vacuum' ? [['Start', 1], ['Dock', 0]] : d.type === 'door' ? d.actions : null;
+    const acts = d.type === 'vacuum' ? [['Uklidit', 1], ['Do stanice', 0]] : d.type === 'door' ? d.actions : null;
     if (acts) for (const [label, val] of acts) { const b = doc.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', () => set(d.id, { on: !!val })); cardActions.appendChild(b); }
   }
   function openCard(id) {
@@ -217,10 +263,39 @@ export function createDevices(ctx) {
   sl.addEventListener('input', () => { if (!selected) return; const d = byId[selected]; if (d.type === 'climate') set(d.id, { value: parseFloat(sl.value), on: true }); else set(d.id, { level: parseInt(sl.value, 10) / 100, on: true }); });
   $('#cardClose').addEventListener('click', closeCard);
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeCard(); closeDrawer(); } });
-  // click on empty canvas closes the card (a drag is not a click)
-  let down = null;
-  ctx.canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  ctx.canvas.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) closeCard(); down = null; });
+  // ------------------------------------------------------------ direct 3D interaction: click the lamp, TV, fireplace, vacuum or garage door itself
+  // generous world-space hit boxes [x0, y0, z0, x1, y1, z1]; a box only counts when nothing visible (and not cut away) stands in front of it
+  const HIT = {
+    living: [[-2.80, 1.80, -3.80, -2.00, 2.30, -3.00]], dining: [[-4.28, 1.90, -0.51, -3.76, 2.26, 0.91]], kitchenPendant: [[-5.45, 1.40, 3.65, -5.05, 1.56, 5.75]],
+    tv: [[-5.42, 0.94, -3.00, -5.28, 1.70, -1.70]], hearth: [[-5.34, 0.42, -4.20, -5.06, 1.08, -3.30]],
+    mezz: [[0.12, 2.90, -5.18, 0.68, 3.35, -4.62]], master: [[5.05, 1.98, -4.72, 5.40, 2.45, -4.38], [5.05, 1.98, -2.52, 5.40, 2.45, -2.18]],
+    bath: [[5.38, 2.45, 0.32, 5.50, 3.60, 0.96]], study: [[2.86, 2.24, 4.80, 3.20, 2.74, 5.10]],
+    balcony: [[2.58, 2.42, 5.88, 2.82, 2.86, 6.12]], garageDoor: [[1.95, -1.20, 5.68, 4.85, 1.05, 5.86]], fire: [[-6.60, 0.50, -4.20, -6.24, 1.30, -3.30]],
+  };
+  const HUNG = { tv: ['f1', 'west'], bath: ['f2', 'east'], garageDoor: ['garage', 'front'] };   // sits on a wall: not clickable while that wall is cut away
+  const gone = (id) => { const w = HUNG[id]; if (!w) return false; const c = cutaway.sides.find((q) => q.floor === w[0] && q.side === w[1]); return c.cur < (id === 'bath' ? 2.5 : 1); };
+  const boxes = []; for (const [id, L] of Object.entries(HIT)) for (const b of L) boxes.push({ id, box: new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])) });
+  const vacBox = { id: 'vacuum', box: new THREE.Box3() }; boxes.push(vacBox);
+  const pickRay = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
+  function pick(e, precise) {
+    const r = ctx.canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    pickRay.setFromCamera(ndc, camera); pickRay.far = Infinity;
+    const V = fx.vacuum.state; vacBox.box.min.set(V.x - 0.22, 0, V.z - 0.22); vacBox.box.max.set(V.x + 0.22, 0.16, V.z + 0.22);
+    let best = null, bd = Infinity;
+    for (const b of boxes) {
+      const d = byId[b.id]; if (!d.showOn.includes(cutaway.floor) || gone(b.id) || !pickRay.ray.intersectBox(b.box, hitP)) continue;
+      const t = hitP.distanceTo(pickRay.ray.origin); if (t < bd) { bd = t; best = b; }
+    }
+    if (best && precise) { const h = cutaway.firstHit(pickRay); if (h && h.distance < bd - 0.12) return null; }
+    return best && best.id;
+  }
+  let down = null, hover = 0;
+  ctx.canvas.addEventListener('pointerdown', (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; });
+  ctx.canvas.addEventListener('pointerup', (e) => {   // a drag is not a click
+    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const id = pick(e, true); if (id) toggle(id); else closeCard(); }
+    down = null;
+  });
+  ctx.canvas.addEventListener('pointermove', (e) => { if (down || e.pointerType === 'touch' || performance.now() - hover < 60) return; hover = performance.now(); ctx.canvas.style.cursor = pick(e, false) ? 'pointer' : ''; });
 
   // ------------------------------------------------------------ drawer
   const drawer = $('#drawer'), btnControls = $('#btnControls'), list = $('#deviceList');
@@ -242,14 +317,20 @@ export function createDevices(ctx) {
     refreshTelemetry(); refreshRoomLight();
   }
   ctx.onRoomChange = () => refreshRoomLight();
+  // rooms appear in the dock only for the chosen floor
+  const roomBar = $('#roomBar');
+  function syncDock(floor) {
+    let n = 0; roomBar.querySelectorAll('button').forEach((b) => { b.hidden = b.dataset.on !== floor; if (!b.hidden) n++; });
+    roomBar.classList.toggle('is-open', n > 0); roomBar.setAttribute('aria-hidden', String(n === 0));
+  }
+  ctx.onFloorChange = (f) => syncDock(f);
 
   // ------------------------------------------------------------ UI binding
   function bindUI() {
     doc.querySelectorAll('#floorSwitch button').forEach((b) => b.addEventListener('click', () => { closeCard(); ctx.setFloor(b.dataset.floor); }));
     doc.querySelectorAll('#roomBar button').forEach((b) => b.addEventListener('click', () => { closeCard(); ctx.jumpToRoom(b.dataset.room); }));
     doc.querySelectorAll('#presetDock button').forEach((b) => b.addEventListener('click', () => setPreset(b.dataset.preset)));
-    const setPins = (on) => { pinsEnabled = on; $('#btnPins').classList.toggle('is-active', on); $('#btnPins').setAttribute('aria-pressed', String(on)); const o = $('#optPins'); o.classList.toggle('is-on', on); o.setAttribute('aria-checked', String(on)); if (!on) closeCard(); };
-    $('#btnPins').addEventListener('click', () => setPins(!pinsEnabled));
+    const setPins = (on) => { pinsEnabled = on; const o = $('#optPins'); o.classList.toggle('is-on', on); o.setAttribute('aria-checked', String(on)); if (!on) closeCard(); };
     $('#optPins').addEventListener('click', () => setPins(!pinsEnabled));
     btnControls.addEventListener('click', () => (drawer.classList.contains('is-open') ? closeDrawer() : openDrawer()));
     $('#drawerClose').addEventListener('click', closeDrawer);
@@ -267,5 +348,5 @@ export function createDevices(ctx) {
     acc += dt; if (acc > 0.5) { acc = 0; if (byId.vacuum.on) refreshTelemetry(); }
   }
 
-  return { devices, byId, update, setPreset, toggleGarage, bindUI, set, openCard, closeCard, get preset() { return currentPreset; }, presets: Object.keys(PRESETS) };
+  return { devices, byId, update, setPreset, toggleGarage, bindUI, set, toggle, openCard, closeCard, get preset() { return currentPreset; }, presets: Object.keys(PRESETS) };
 }

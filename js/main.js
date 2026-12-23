@@ -16,7 +16,7 @@ import { buildFurnishing } from './furnishing.js';
 import { createDevices } from './devices.js';
 import { terrainY, LIDAR_RECT } from './terrain.js';
 import { createMaterialsV4 } from './materials_v4.js';
-import { createStudio, STUDIO_THEMES } from './studio.js';
+import { createStudio } from './studio.js';
 
 // ------------------------------------------------------------------ error capture
 const errors = [];
@@ -35,10 +35,11 @@ const setProgress = (p, txt) => { loaderBar.style.transform = `scaleX(${Math.min
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NeutralToneMapping;   // Khronos PBR Neutral: the baked irradiance x albedo reaches the screen without a second film curve
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;     // honours shadow.radius (PCFSoft ignores it)
+renderer.localClippingEnabled = true;            // section cut = per-group world clip planes (cutaway.js)
 renderer.shadowMap.autoUpdate = false; // shadows are refreshed only on floor / preset / door changes
 renderer.shadowMap.needsUpdate = true;
 const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
@@ -62,9 +63,15 @@ camera.position.set(12.5, 9.5, 16.5);
 const controls = new OrbitControls(camera, canvas);
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.075, rotateSpeed: 0.65, zoomSpeed: 0.8, panSpeed: 0.6, minDistance: 1.8, maxDistance: 70, maxPolarAngle: Math.PI * 0.49, screenSpacePanning: false });
 controls.target.set(0.5, 1.8, 1.0);
-// post: RenderPass -> restrained bloom (only emissive lamps / embers / hot highlights) -> OutputPass (ACES + sRGB)
+// post: RenderPass -> restrained bloom (only emissive lamps / embers / hot highlights) -> OutputPass (Neutral + sRGB)
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
+// renderer.info is reset manually: the scene RenderPass snapshot = REAL scene draw calls / triangles (shadow maps included),
+// measured BEFORE bloom / output post-processing (which would otherwise report the last fullscreen quad: 1 call / 1 tri).
+renderer.info.autoReset = false;
+const sceneInfo = { calls: 0, triangles: 0, points: 0, lines: 0, frame: 0 };
+const scenePass = new RenderPass(scene, camera);
+{ const r0 = scenePass.render.bind(scenePass); scenePass.render = (...a) => { renderer.info.reset(); r0(...a); const i = renderer.info.render; sceneInfo.calls = i.calls; sceneInfo.triangles = i.triangles; sceneInfo.points = i.points; sceneInfo.lines = i.lines; sceneInfo.frame++; }; }
+composer.addPass(scenePass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1280, 800), 0.18, 0.35, 1.05);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -211,13 +218,18 @@ let studio = null;
 const SKY_R = 300;
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { cTop: { value: new THREE.Color() }, cMid: { value: new THREE.Color() }, cHor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } },
+  uniforms: { cTop: { value: new THREE.Color() }, cMid: { value: new THREE.Color() }, cHor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, cGlow: { value: new THREE.Color(0xff9a5a) }, glow: { value: 0 } },
   vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform vec3 cTop, cMid, cHor, sunCol, sunDir; varying vec3 vD;
+  fragmentShader: `uniform vec3 cTop, cMid, cHor, sunCol, sunDir, cGlow; uniform float glow; varying vec3 vD;
   void main(){ vec3 d = normalize(vD); float h = d.y;
     vec3 c = mix(cHor, cMid, smoothstep(0.0, 0.28, h)); c = mix(c, cTop, smoothstep(0.2, 0.85, h));
     c = mix(c, cHor * 0.8, smoothstep(0.0, -0.25, h));
     float s = max(dot(d, sunDir), 0.0);
+    // twilight: warm afterglow band hugging the horizon toward the (set) sun + a faint anti-twilight pink belt opposite
+    vec2 dh = normalize(d.xz + 1e-5), sh = normalize(sunDir.xz + 1e-5); float az = dot(dh, sh) * 0.5 + 0.5;
+    float band = exp(-max(h + 0.02, 0.0) * 7.0) * smoothstep(-0.12, 0.0, h);
+    c += glow * cGlow * band * (0.25 + 0.95 * pow(az, 3.0));
+    c += glow * vec3(0.55, 0.34, 0.42) * 0.18 * exp(-abs(h - 0.12) * 9.0) * pow(1.0 - az, 2.0);
     c += sunCol * (pow(s, 900.0) * 2.0 + pow(s, 14.0) * 0.22);
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -289,10 +301,12 @@ function buildHills() {
   return m;
 }
 let rngS = 7; const rnd = () => { rngS = (rngS * 16807) % 2147483647; return (rngS - 1) / 2147483646; };
+const foliageMats = {};
+let foliageGroup = null;
 function buildFoliage() {
-  const group = new THREE.Group(); group.name = 'Foliage';
-  const mats = { leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
-    canopy: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true }), bark: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }) };
+  const group = new THREE.Group(); group.name = 'Foliage'; foliageGroup = group;
+  const mats = foliageMats; Object.assign(mats, { leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
+    canopy: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, vertexColors: true }), bark: new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }) });
   // organic conifer: trunk + 5 tiers, each tier a cluster of 3-4 jittered, noise-displaced soft cones (smooth normals, per-cluster green variation) — no hard stacked-cone silhouette
   let cs = 11; const cr = () => { cs = (cs * 16807) % 2147483647; return (cs - 1) / 2147483646; };
   const crown = (r, h, x, y, z, shade) => {
@@ -334,7 +348,7 @@ function buildFoliage() {
     new THREE.CylinderGeometry(0.03, 0.06, 0.9, 6).rotateX(0.7).translate(0, 2.5, 0.35),
   ].map((g) => normalizeForMerge(g)));
   const blob = (r, x, y, z, sy, seed) => {
-    const g = new THREE.IcosahedronGeometry(r, 3).scale(1, sy, 1);
+    const g = new THREE.IcosahedronGeometry(r, 2).scale(1, sy, 1);
     const p = g.attributes.position, col = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
@@ -367,14 +381,52 @@ function buildFoliage() {
     group.add(im); if (trunk) { trunk.instanceMatrix.needsUpdate = true; group.add(trunk); }
   };
   const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -19 && x < 19 && z > -19 && z < 26)) return [x, z]; } };
-  place(spruce, 150, () => { const [x, z] = ring(22, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces', { mat: mats.canopy });
-  place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: groundY(x, z) - 0.1, z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
+  place(spruce, 64, () => { const [x, z] = ring(40, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces', { mat: mats.canopy });
+  // (cone cypresses replaced by columnar instances of the sculpted Blender spruce: instanceSpruces)
+  if (false) place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: groundY(x, z) - 0.1, z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
   // thuja hedges flanking the paver driveway (X -3.2..6.6, Z 5.95..15.5)
   place(thuja, 24, (i) => { const side = i % 2 ? 1 : 0; const k = Math.floor(i / 2); const hx = side ? 7.0 : -3.65, hz = 8.0 + k * 0.58;
     return { x: hx, y: groundY(hx, hz) - 0.05, z: hz, s: 0.85 + rnd() * 0.25, sy: 0.85 + rnd() * 0.4, h: 0.34, sat: 0.6, l: 0.12 + rnd() * 0.05 }; }, 'ThujaHedge');
   place(shrub, 46, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -12 + rnd() * 4; z = 7 + rnd() * 9; } else if (f === 1) { x = 9 + rnd() * 5; z = 0 + rnd() * 14; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
   place(canopy, 16, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -17 + rnd() * 2.5; z = 11 + rnd() * 6; } else if (f === 1) { x = 11 + rnd() * 5; z = 2 + rnd() * 12; } else { x = -14 + rnd() * 28; z = -17 - rnd() * 4; } return { x, y: groundY(x, z) - 0.08, z, s: 0.9 + rnd() * 0.7, h: 0.24 + rnd() * 0.09, sat: 0.45, l: 0.34 + rnd() * 0.1 }; }, 'BroadleafTrees', { mat: mats.canopy, trunk: barkTrunkOnly, trunkMat: mats.bark });
   return group;
+}
+// sculpted Blender spruce (cards + core + trunk from family_home.glb) instanced into the 22..40 m band around the plot (critic P5:
+// no stacked-cone trees in the near background); the far 40..120 m ring keeps the light-weight clustered cones under the haze.
+function instanceSpruces(root) {
+  const parts = ['Terrain_Spruce_E_Boughs', 'Terrain_Spruce_E_Core', 'Terrain_Spruce_E_Trunk_Bark_Conifer'].map((n) => root.getObjectByName(n)).filter((o) => o && o.isMesh);
+  if (!parts.length || !foliageGroup) return 0;
+  root.updateMatrixWorld(true);
+  const trunk = parts.find((m) => /Trunk/.test(m.name)) || parts[0];
+  const bb = new THREE.Box3().setFromObject(trunk), c = bb.getCenter(new THREE.Vector3());
+  const off = new THREE.Matrix4().makeTranslation(-c.x, -(bb.min.y + 0.1), -c.z);
+  let sd = 91; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+  const mats4 = [], Q = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
+  while (mats4.length < 14) {   // broad blue spruces in the 22..40 m band
+    const a = r() * 6.283, rad = 22 + r() * 18, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+    if (x > -19 && x < 19 && z > -19 && z < 26) continue;
+    const sc = 0.95 + r() * 0.75;
+    mats4.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundY(x, z) - 0.06, z), Q(r() * 6.283), new THREE.Vector3(sc, sc * (0.9 + r() * 0.3), sc)));
+  }
+  for (let i = 0; i < 14; i++) {  // slim columnar conifers along the East / West plot edges (where the cone cypresses stood)
+    const side = i % 2 ? 1 : -1, x = side * (19.5 + r() * 4), z = -10 + r() * 30, sc = 0.8 + r() * 0.35;
+    mats4.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundY(x, z) - 0.06, z), Q(r() * 6.283), new THREE.Vector3(sc * 0.5, sc * (1.05 + r() * 0.35), sc * 0.5)));
+  }
+  const N = mats4.length;
+  for (const m of parts) {
+    const g = m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(off);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    const im = new THREE.InstancedMesh(g, m.material, N); im.name = 'SpruceBand_' + m.name.replace(/^Terrain_Spruce_E_/, ''); im.frustumCulled = false;
+    mats4.forEach((M, i) => im.setMatrixAt(i, M)); im.instanceMatrix.needsUpdate = true; foliageGroup.add(im);
+  }
+  return N;
+}
+// leafy clump albedo + normal on the procedural JS shrubs / thuja / cypress / broadleaf canopies (no faceted flat-shaded blobs)
+function upgradeFoliageMaterials(mv4) {
+  const P = mv4.proc && mv4.proc(); if (!P) return;
+  const al = P.clump.albedo.clone(), nm = P.clump.normal.clone(); al.repeat.set(1.6, 1.6); nm.repeat.set(1.6, 1.6); al.needsUpdate = nm.needsUpdate = true;
+  Object.assign(foliageMats.leaf, { flatShading: false, map: al, normalMap: nm }); foliageMats.leaf.normalScale.set(1.3, 1.3); foliageMats.leaf.needsUpdate = true;
+  Object.assign(foliageMats.canopy, { normalMap: nm }); foliageMats.canopy.normalScale.set(1.1, 1.1); foliageMats.canopy.needsUpdate = true;
 }
 // seamless yard: sub-ground plane (no sky/void ever shows through), embankments over the lawn steps, stone curbs
 function buildYardExtras() {
@@ -387,47 +439,64 @@ function buildYardExtras() {
 scene.add(buildHills(), buildYardExtras(), buildFoliage());
 
 // ------------------------------------------------------------------ environment animation (sky / sun / exposure)
-const envKeys = ['sunAz', 'sunEl', 'sunInt', 'hemiInt', 'envInt', 'exposure', 'fogNear', 'lmInt', 'aoInt', 'hearth'];
-const envState = { sunAz: 0.9, sunEl: 0.9, sunInt: 2.4, hemiInt: 0.4, envInt: 0.55, exposure: 1, fogNear: 70, lmInt: 1.15, aoInt: 0.75, hearth: 0.25,
-  sunCol: new THREE.Color(0xfff1dc), top: new THREE.Color(0x4f86c6), mid: new THREE.Color(0x9ec4e6), hor: new THREE.Color(0xdfe8e4), hemiSky: new THREE.Color(0xcfe3ff), hemiGnd: new THREE.Color(0x3b4a2c) };
+// key / tint = exposure and grade of the baked Cycles light (uKey: day 1.0, sunset 0.8, evening 0.55, movie 0.2); sun / hemi / env only light
+// what is not baked: garden, plinth, table shadow, reflections
+const envKeys = ['sunAz', 'sunEl', 'sunInt', 'hemiInt', 'envInt', 'fogNear', 'key', 'dusk', 'glow'];
+const envCols = ['sunCol', 'top', 'mid', 'hor', 'hemiSky', 'hemiGnd', 'glowCol', 'tint'];
+const envState = { sunAz: 0.9, sunEl: 0.9, sunInt: 2.4, hemiInt: 0.4, envInt: 0.55, fogNear: 70, key: 1, dusk: 0, glow: 0, tint: new THREE.Color(1, 1, 1),
+  sunCol: new THREE.Color(0xfff1dc), top: new THREE.Color(0x4f86c6), mid: new THREE.Color(0x9ec4e6), hor: new THREE.Color(0xdfe8e4), hemiSky: new THREE.Color(0xcfe3ff), hemiGnd: new THREE.Color(0x3b4a2c), glowCol: new THREE.Color(0xff9a5a) };
 const envTarget = { ...envState };
-for (const k of ['sunCol', 'top', 'mid', 'hor', 'hemiSky', 'hemiGnd']) envTarget[k] = envState[k].clone();
-let envMoving = false;
+for (const k of envCols) envTarget[k] = envState[k].clone();
+let twilightEnv = null;   // PMREM of the blue-hour sky dome: window glass + chrome reflect a real twilight gradient at dusk
+function buildTwilightEnv() {
+  const sc = new THREE.Scene(); const m = skyMat.clone();
+  m.uniforms.cTop.value.set(0x0e1730); m.uniforms.cMid.value.set(0x2b3a66); m.uniforms.cHor.value.set(0x8a6a78); m.uniforms.cGlow.value.set(0xff8a4a);
+  m.uniforms.glow.value = 1.4; m.uniforms.sunDir.value.set(-0.8, -0.05, -0.6).normalize(); m.uniforms.sunCol.value.set(0x000000);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), m); sc.add(dome);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(49, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x141a14 })); ground.position.y = -1; sc.add(ground);
+  twilightEnv = pmrem.fromScene(sc, 0, 0.1, 100).texture; m.dispose(); dome.geometry.dispose();
+}
+let envMoving = false, envShadowT = 0, shadowDirty = true;
 function setEnvironment(e, immediate = false) {
   for (const k of envKeys) if (e[k] !== undefined) envTarget[k] = e[k];
-  for (const k of ['sunCol', 'top', 'mid', 'hor', 'hemiSky', 'hemiGnd']) if (e[k] !== undefined) envTarget[k].set(e[k]);
+  for (const k of envCols) if (e[k] !== undefined) envTarget[k].set(e[k]);
   envMoving = true; markShadows();
   if (immediate) stepEnv(10);
 }
-const _warmSun = new THREE.Color(0xfff2dc);
 function applyEnv() {
   const s = envState, cp = Math.cos(s.sunEl);
   sun.position.set(Math.sin(s.sunAz) * cp, Math.sin(s.sunEl), Math.cos(s.sunAz) * cp).multiplyScalar(90);
-  // Day Studio: warmer key sun (#fff2dc), 5% lower exposure, richer AO -> golden sunlit cutaway rooms with crisp soft corner shadows
-  const dayStudio = !!(studio && studio.active && s.sunInt > 1.5);
-  sun.color.copy(s.sunCol); if (dayStudio) sun.color.lerp(_warmSun, 0.7); sun.intensity = s.sunInt;
+  const inStudio = !!(studio && studio.active);
+  sun.color.copy(s.sunCol); sun.intensity = s.sunInt * (inStudio ? 0.75 : 1);
+  // crisp plinth shadow: the 2048 px shadow map covers only +/-10 m around the maquette (2 cm texels before filtering)
+  const half = inStudio ? 10 : 24;
+  if (sun.shadow.camera.right !== half) {
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half }); sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.radius = inStudio ? 6 : 2.5; sun.target.position.set(0, 0, 0); markShadows();
+  }
   hemi.color.copy(s.hemiSky); hemi.groundColor.copy(s.hemiGnd); hemi.intensity = s.hemiInt;
-  scene.environmentIntensity = s.envInt; const expo = s.exposure * (dayStudio ? 0.95 : 1); renderer.toneMappingExposure = expo;
+  scene.environmentIntensity = s.envInt;
   skyMat.uniforms.cTop.value.copy(s.top); skyMat.uniforms.cMid.value.copy(s.mid); skyMat.uniforms.cHor.value.copy(s.hor);
   skyMat.uniforms.sunDir.value.copy(sun.position).normalize(); skyMat.uniforms.sunCol.value.copy(s.sunCol).multiplyScalar(s.sunEl > 0 ? 1 : 0.2);
+  skyMat.uniforms.cGlow.value.copy(s.glowCol); skyMat.uniforms.glow.value = s.glow;
+  if (ctx.materialsV4) ctx.materialsV4.setLight({ dusk: s.dusk, key: s.key * (inStudio ? 1 : 0.45 + 0.55 * s.dusk), tint: s.tint });   // the sunny garden is exposed down like a camera would: sunlit plaster must not clip
+  if (studio) scene.environment = studio.active ? envMaps.studio : (s.dusk > 0.5 && twilightEnv ? twilightEnv : envMaps.sky);
   scene.fog.color.copy(s.hor); scene.fog.near = studio && studio.active ? 1e5 : s.fogNear; scene.fog.far = studio && studio.active ? 2e5 : 330;
-  if (ctx.materialsV4) ctx.materialsV4.setIntensity({ lightMap: s.lmInt, aoMap: dayStudio ? Math.max(s.aoInt, 1.12) : s.aoInt });
-  if (studio) studio.setExposure(expo);
   sun.visible = s.sunInt > 0.02;
 }
 function stepEnv(dt) {
   if (!envMoving) return;
-  const k = 1 - Math.exp(-dt * 2.4);
+  const k = 1 - Math.exp(-dt * 1.15);   // ~3 s glide: the sun visibly travels between presets
   let d = 0;
   for (const key of envKeys) { d = Math.max(d, Math.abs(envTarget[key] - envState[key])); envState[key] += (envTarget[key] - envState[key]) * k; }
-  for (const key of ['sunCol', 'top', 'mid', 'hor', 'hemiSky', 'hemiGnd']) { d = Math.max(d, Math.abs(envTarget[key].r - envState[key].r) + Math.abs(envTarget[key].g - envState[key].g) + Math.abs(envTarget[key].b - envState[key].b)); envState[key].lerp(envTarget[key], k); }
+  for (const key of envCols) { d = Math.max(d, Math.abs(envTarget[key].r - envState[key].r) + Math.abs(envTarget[key].g - envState[key].g) + Math.abs(envTarget[key].b - envState[key].b)); envState[key].lerp(envTarget[key], k); }
   applyEnv();
+  envShadowT += dt; if (envShadowT > 0.25) { envShadowT = 0; markShadows(); }
   if (d < 0.002) { envMoving = false; for (const key of envKeys) envState[key] = envTarget[key]; applyEnv(); markShadows(); }
 }
 // (initial applyEnv() runs after ctx is created, below)
 
 // ------------------------------------------------------------------ shadow bookkeeping
-let shadowDirty = true;
 function markShadows() { shadowDirty = true; }
 
 // ------------------------------------------------------------------ rooms & fly-to
@@ -445,17 +514,67 @@ const ROOMS = {
   patio: { floor: 'ext', pos: [-14.5, 4.4, -5.5], tgt: [-6.8, 0.8, 0.2], light: [-7.0, 2.2, 0.0] },
 };
 const FLOOR_DEFAULT = { ext: 'exterior', '2NP': 'master', '1NP': 'living', garage: 'garage' };
-let fly = null;
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-function flyTo(pos, tgt, dur = 1.25, instant = false) {
-  if (instant) { fly = null; camera.position.set(...pos); controls.target.set(...tgt); controls.update(); return; }
-  fly = { t: 0, dur, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...pos), t1: new THREE.Vector3(...tgt) };
+// ---- Studio Diorama framing (critic P4): museum-maquette SE three-quarter view, long lens (25 deg), the whole floor fills ~82 %
+// of the viewport. Boxes = maquette board + walls (glTF metres). The fit is solved numerically against the live aspect ratio.
+// Elevation 33 deg (dir.y 0.61) for every floor.
+const DIORAMA = {
+  '1NP': { box: [-6.29, -1.58, -6.07, 6.37, 2.42, 6.57], dir: [0.70, 0.61, -0.62] },
+  '2NP': { box: [-0.59, 1.155, -6.07, 6.37, 3.70, 6.34], dir: [0.70, 0.61, -0.62] },
+  garage: { box: [-0.67, -1.58, -6.07, 6.37, 1.42, 6.57], dir: [0.70, 0.61, -0.62] },
+};
+const DIORAMA_FOV = 25, DIORAMA_FILL = 0.82;
+function dioramaView(floor, aspect = camera.aspect) {
+  const D = DIORAMA[floor]; if (!D) return null;
+  const [x0, y0, z0, x1, y1, z1] = D.box, dir = new THREE.Vector3(...D.dir).normalize();
+  const cam = new THREE.PerspectiveCamera(DIORAMA_FOV, aspect, 0.1, 500), tgt = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  const corners = []; for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) corners.push(new THREE.Vector3(x, y, z));
+  let dist = 40; const p = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+  for (let it = 0; it < 8; it++) {
+    cam.position.copy(tgt).addScaledVector(dir, dist); cam.lookAt(tgt); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    for (const q of corners) { p.copy(q).project(cam); a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.y); d = Math.max(d, p.y); }
+    const th = Math.tan(THREE.MathUtils.degToRad(DIORAMA_FOV / 2)) * dist;
+    right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
+    tgt.addScaledVector(right, ((a + b) / 2) * th * aspect).addScaledVector(up, ((c + d) / 2) * th);
+    dist *= Math.max((b - a) / 2, (d - c) / 2) / DIORAMA_FILL;
+  }
+  cam.updateMatrixWorld(true); up.setFromMatrixColumn(cam.matrixWorld, 1);
+  tgt.addScaledVector(up, -0.08 * halfTan(DIORAMA_FOV) * dist);   // sit slightly high: the dock covers the bottom edge of the window
+  const pos = tgt.clone().addScaledVector(dir, dist);
+  return { pos: pos.toArray(), target: tgt.toArray(), fov: DIORAMA_FOV };
 }
+function flyDiorama(floor, instant = false) {
+  const v = dioramaView(floor); if (!v) return false;
+  flyTo(v.pos, v.target, { fov: v.fov, instant }); return true;
+}
+// Fly-to: target, view direction, FOV and subject size are eased separately. Distance is derived from size / tan(fov / 2), so a lens change
+// never reads as a zoom jump.
+let fly = null;
+const FLY_S = 1.4;
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const halfTan = (fov) => Math.tan(THREE.MathUtils.degToRad(fov / 2));
+function setFov(f) { if (Math.abs(camera.fov - f) > 1e-4) { camera.fov = f; camera.updateProjectionMatrix(); } }
+function flyTo(pos, tgt, { fov = camera.fov, dur = FLY_S, instant = false } = {}) {
+  if (instant) { fly = null; setFov(fov); camera.position.set(...pos); controls.target.set(...tgt); controls.update(); return; }
+  const t0 = controls.target.clone(), t1 = new THREE.Vector3(...tgt), o0 = camera.position.clone().sub(t0), o1 = new THREE.Vector3(...pos).sub(t1);
+  const a = new THREE.Spherical().setFromVector3(o0), b = new THREE.Spherical().setFromVector3(o1);
+  let dTheta = b.theta - a.theta; dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));   // shortest way round
+  fly = { t: 0, dur, t0, t1, a, b, dTheta, f0: camera.fov, f1: fov, s0: a.radius * halfTan(camera.fov), s1: b.radius * halfTan(fov), sph: new THREE.Spherical() };
+}
+function stepFly(dt) {
+  fly.t = Math.min(1, fly.t + dt / fly.dur);
+  const e = ease(fly.t), { a, b, sph } = fly, fov = fly.f0 + (fly.f1 - fly.f0) * e;
+  setFov(fov); controls.target.lerpVectors(fly.t0, fly.t1, e);
+  sph.set((fly.s0 * Math.pow(fly.s1 / fly.s0, e)) / halfTan(fov), a.phi + (b.phi - a.phi) * e, a.theta + fly.dTheta * e);
+  camera.position.setFromSpherical(sph).add(controls.target);
+  if (fly.t >= 1) fly = null;
+}
+// any user input takes the camera back immediately
 controls.addEventListener('start', () => { fly = null; });
 
 const app = { currentRoom: 'exterior' };
 const ctx = {
-  THREE, scene, camera, renderer, controls, canvas, ROOMS, groundY, sun, roomLight, fireLight, accentLight, MAX_ANISO, ANISO, stats,
+  THREE, scene, camera, renderer, controls, canvas, ROOMS, groundY, sun, roomLight, fireLight, accentLight, hearthLight, MAX_ANISO, ANISO, stats,
   util: { loadModel, makeCanvasTexture, sanitizeTextures, sanitizeTexture, pruneMicroMeshes, mergeModelByMaterial, liteMaterial, normalizeForMerge, mergeGeometries },
   markShadows, setEnvironment, flyTo, app, $, pushErr,
 };
@@ -468,7 +587,9 @@ function setFloor(f, { fly: doFly = true, room, instant = false } = {}) {
   ctx.cutaway.setFloor(f, instant);
   document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === f));
   const key = room || (ROOMS[app.currentRoom] && ROOMS[app.currentRoom].floor === f ? app.currentRoom : FLOOR_DEFAULT[f]);
-  if (doFly) jumpToRoom(key, true, instant);
+  // floor buttons fly to the museum-diorama overview of that floor; room buttons still fly into the rooms
+  if (doFly && !room && DIORAMA[f]) { app.currentRoom = FLOOR_DEFAULT[f]; document.querySelectorAll('#roomBar button').forEach((b) => b.classList.remove('is-active')); flyDiorama(f, instant); ctx.onRoomChange && ctx.onRoomChange(app.currentRoom); }
+  else if (doFly) jumpToRoom(key, true, instant);
   ctx.onFloorChange && ctx.onFloorChange(f);
 }
 function jumpToRoom(name, fromFloor = false, instant = false) {
@@ -476,14 +597,13 @@ function jumpToRoom(name, fromFloor = false, instant = false) {
   app.currentRoom = name;
   if (!fromFloor && ctx.cutaway.floor !== r.floor) { ctx.cutaway.setFloor(r.floor, instant); document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === r.floor)); ctx.onFloorChange && ctx.onFloorChange(r.floor); }
   document.querySelectorAll('#roomBar button').forEach((b) => b.classList.toggle('is-active', b.dataset.room === name));
-  if (camera.fov !== 38) { camera.fov = 38; camera.updateProjectionMatrix(); }
-  flyTo(r.pos, r.tgt, 1.25, instant);
+  flyTo(r.pos, r.tgt, { fov: 38, instant });
   ctx.onRoomChange && ctx.onRoomChange(name);
-  const btn = document.querySelector(`#roomBar [data-room="${name}"]`);
-  if (btn && btn.scrollIntoView) { const bar = $('#roomBar'); const x = btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2; bar.scrollTo ? bar.scrollTo({ left: x }) : (bar.scrollLeft = x); }
+  const btn = document.querySelector(`#roomBar [data-room="${name}"]`), bar = $('#roomBar');
+  if (btn && !btn.hidden) bar.scrollTo({ left: btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2, behavior: 'smooth' });
   return true;
 }
-ctx.setFloor = setFloor; ctx.jumpToRoom = jumpToRoom;
+ctx.setFloor = setFloor; ctx.jumpToRoom = jumpToRoom; ctx.flyDiorama = flyDiorama; ctx.dioramaView = dioramaView;
 
 // ------------------------------------------------------------------ resize / loop
 function resize() {
@@ -497,36 +617,49 @@ window.addEventListener('resize', resize);
 resize();
 
 const DT_CAP = Number(new URLSearchParams(location.search).get('dtcap')) || 0.05;
+// Interior LOD: from OUTSIDE the house in the Exterior view the 2NP furniture / decor is only glimpsed through small upper
+// windows -> moved to camera layer 3 and skipped (~70 draw calls). Walls, floors, partitions and caps stay on layer 0.
+const LOD_LAYER = 3; camera.layers.enable(LOD_LAYER);
+let lodList = null, lodOut = null;
+function interiorLod() {
+  const cw = ctx.cutaway; if (!cw || !cw.groups) return;
+  const p = camera.position;
+  const out = cw.floor === 'ext' && (p.x < -6.4 || p.x > 6.0 || p.z < -6.0 || p.z > 8.0 || p.y > 9.0);
+  if (out === lodOut) return; lodOut = out;
+  if (!lodList && out) {   // built lazily the first time we go outside (after furnishing.js has populated F2)
+    lodList = [];
+    cw.groups.f2.traverse((o) => { if ((o.isMesh || o.isSprite || o.isPoints) && !o.userData.structural && !/^(F2part|W2_)/.test(o.name) && !(/^F2fixed:/.test(o.name) && !/@furn/.test(o.name))) lodList.push(o); });
+    for (const o of lodList) o.layers.set(LOD_LAYER);
+  }
+  if (out) camera.layers.disable(LOD_LAYER); else camera.layers.enable(LOD_LAYER);
+}
 let last = performance.now(), simTime = 0, running = false;
 const _tmp = new THREE.Vector3();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, DT_CAP); last = now; simTime += dt;
-  if (fly) {
-    fly.t += dt / fly.dur;
-    const e = ease(Math.min(fly.t, 1));
-    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e);
-    if (fly.t >= 1) fly = null;
-  }
+  if (fly) stepFly(dt);
   controls.update();
   controls.target.clamp(TARGET_MIN, TARGET_MAX);
   stepEnv(dt);
   if (ctx.cutaway) ctx.cutaway.update(dt, camera, controls.target);
+  interiorLod();
   sky.position.copy(camera.position);
   if (ctx.fx) ctx.fx.update(dt, simTime);
   if (ctx.devices) ctx.devices.update(dt, simTime);
   if (ctx.cutaway && ctx.cutaway.door.moving) markShadows();
   if (shadowDirty && running) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   if (studio) studio.update(dt);
-  if (ctx.emberMats) { const k = 0.8 + 0.2 * Math.sin(simTime * 5.3) + 0.08 * Math.sin(simTime * 13.1); for (const m of ctx.emberMats) m.emissiveIntensity = 6 * k; }
+  if (ctx.emberMats) { const k = 0.8 + 0.2 * Math.sin(simTime * 5.3) + 0.08 * Math.sin(simTime * 13.1); for (const m of ctx.emberMats) m.emissiveIntensity = ctx.fx && ctx.fx.hearth && ctx.fx.hearth.on ? 2.4 * k : 0.35; }   // 6 x 0.4
   composer.render(dt);
 }
 
 // ------------------------------------------------------------------ debug hook
 const debugApi = {
-  get render() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
-  get drawCalls() { return renderer.info.render.calls; },
-  get triangles() { return renderer.info.render.triangles; },
+  get scene() { return scene; }, get camera() { return camera; },
+  get render() { return { calls: sceneInfo.calls, triangles: sceneInfo.triangles }; },
+  get drawCalls() { return sceneInfo.calls; },
+  get triangles() { return sceneInfo.triangles; },
   get activePointLights() { let n = 0; scene.traverse((o) => { if (o.isPointLight && o.visible) n++; }); return n; },
   get shadowCasters() { let n = 0; scene.traverse((o) => { if (o.isMesh && o.castShadow && o.visible) n++; }); return n; },
   get shadowAutoUpdate() { return renderer.shadowMap.autoUpdate; },
@@ -535,9 +668,11 @@ const debugApi = {
   get stats() { return { pruned: stats.pruned, info: { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures } }; },
   textureAnisoAudit,
   setFloor: (f, instant = false) => setFloor(f, { instant }),
+  dioramaView: (f, aspect) => dioramaView(FLOOR_ALIAS[f] || f, aspect),
+  frameDiorama: (f) => { setFloor(f, { fly: false, instant: true }); flyDiorama(FLOOR_ALIAS[f] || f, true); markShadows(); return dioramaView(FLOOR_ALIAS[f] || f); },
   // exact camera placement for photo-match / plan verification (does not fly, does not change the floor)
   setView({ pos, target, fov = 38 }) {
-    fly = null; camera.fov = fov; camera.updateProjectionMatrix();
+    fly = null; setFov(fov);
     camera.position.set(...pos); controls.target.set(...target); controls.update(); controls.target.clamp(TARGET_MIN, TARGET_MAX);
     markShadows();
   },
@@ -550,7 +685,7 @@ const debugApi = {
     let lights = 0, casters = 0;
     scene.traverse((o) => { if (o.isPointLight && o.visible && o.intensity > 0) lights++; if (o.isMesh && o.castShadow) { let v = true; for (let p = o; p; p = p.parent) if (!p.visible) { v = false; break; } if (v) casters++; } });
     const a = textureAnisoAudit();
-    return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, activePointLights: lights, shadowCasters: casters, textureAnisoAudit: { total: a.total, lowAniso: a.bad.length } };
+    return { calls: sceneInfo.calls, triangles: sceneInfo.triangles, points: sceneInfo.points, framesMeasured: sceneInfo.frame, activePointLights: lights, shadowCasters: casters, textureAnisoAudit: { total: a.total, lowAniso: a.bad.length } };
   },
   toggleGarage: (o) => ctx.devices && ctx.devices.toggleGarage(o),
   getErrors: () => errors.slice(),
@@ -560,54 +695,54 @@ const debugApi = {
 window.__APP_DEBUG__ = debugApi;
 window.__APP__ = debugApi; // alias used by the LiDAR-match verification (setInteriorFullView / setCutawayEnabled / setView)
 
-// ------------------------------------------------------------------ Studio backdrop UI (Warm / Slate toggle)
+// ------------------------------------------------------------------ Studio backdrop switch (drawer)
 function studioUI() {
   const apply = (t) => {
     studio.setTheme(t);
     document.querySelectorAll('#studioSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.studio === t));
-    const chip = $('#btnStudio'); if (chip) { chip.textContent = STUDIO_THEMES[t].label; chip.setAttribute('aria-pressed', t === 'slate' ? 'true' : 'false'); }
   };
   document.querySelectorAll('#studioSwitch button').forEach((b) => b.addEventListener('click', () => apply(b.dataset.studio)));
-  const chip = $('#btnStudio'); if (chip) chip.addEventListener('click', () => apply(studio.theme === 'warm' ? 'slate' : 'warm'));
   apply('warm');
 }
 
 // ------------------------------------------------------------------ boot
 async function boot() {
   try {
-    setProgress(0.05, 'Načítání domu · Loading house…');
+    setProgress(0.05, 'Načítání domu…');
     const mv4 = createMaterialsV4({ renderer, anisotropy: ANISO, manager });
     const [shell] = await Promise.all([loadGLB('family_home.glb'), mv4.load(), loadHDRIs()]);
     ctx.materialsV4 = mv4;
+    buildTwilightEnv();
     mv4.upgradeScene(shell.scene);
-    mv4.setIntensity({ lightMap: envState.lmInt, aoMap: envState.aoInt });
-    setProgress(0.3, 'Skládání pater · Building floors…');
+    instanceSpruces(shell.scene); upgradeFoliageMaterials(mv4);
+    setProgress(0.3, 'Skládání pater…');
     sanitizeTextures(shell.scene);
     ctx.cutaway = createCutaway(ctx, shell.scene);
     studio = createStudio({ scene, renderer, camera, sky, hideInStudio: scene.children.filter((o) => ['WallachianHills', 'YardExtras', 'Foliage'].includes(o.name)), skyEnv: envMaps.sky, studioEnv: envMaps.studio, cutaway: ctx.cutaway });
-    ctx.studio = studio; studio.addSlabEdges(shell.scene); studio.resize(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio());
+    ctx.studio = studio; studio.resize(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio());
     scene.environment = envMaps.sky;
-    ctx.cutaway.on((ev, fl) => { if (ev === 'start' || ev === 'end' || ev === 'door' || ev === 'doorStart') markShadows(); if (ev === 'end' && typeof fl === 'string') { studio.setMode(fl); applyEnv(); } });
+    ctx.cutaway.on((ev, fl) => { if (ev === 'start' || ev === 'end' || ev === 'door' || ev === 'doorStart' || ev === 'settled') markShadows(); if (ev === 'end' && typeof fl === 'string') { studio.setMode(fl); applyEnv(); } });
     studioUI();
     sanitizeTextures(scene);
-    setProgress(0.4, 'Zařizování · Furnishing…');
+    setProgress(0.4, 'Zařizování pokojů…');
     ctx.fx = await buildFurnishing(ctx, (p) => setProgress(0.4 + 0.5 * p));
     ctx.emberMats = []; scene.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'Fireplace_Ember_Glow' && !ctx.emberMats.includes(o.material)) ctx.emberMats.push(o.material); });
+    for (const g of ['f1', 'f2', 'garage', 'spine', 'upper1', 'upper2']) mv4.probeTree(ctx.cutaway.groups[g]);   // JS props share the baked rooms' light level
     ctx.devices = createDevices(ctx);
     sanitizeTextures(scene);
-    setProgress(0.95, 'Příprava · Finalising…');
+    setProgress(0.95, 'Poslední úpravy…');
     ctx.cutaway.setFloor('ext', true);
     studio.setMode('ext');
     ctx.devices.setPreset('day', true);
     ctx.devices.bindUI();
     renderer.compile(scene, camera);
     running = true; markShadows();
-    setProgress(1, 'Hotovo · Ready');
+    setProgress(1, 'Vítejte v chytrém domě.');
     requestAnimationFrame(() => loaderEl.classList.add('is-done'));
-    setTimeout(() => { loaderEl.hidden = true; }, 800);
+    setTimeout(() => { loaderEl.hidden = true; }, 900);
   } catch (e) {
     console.error(e);
-    loaderText.textContent = 'Chyba načítání · Load error: ' + (e && e.message || e);
+    loaderText.textContent = 'Chyba načítání: ' + (e && e.message || e);
   }
 }
 requestAnimationFrame(frame);
