@@ -61,9 +61,13 @@
 <footer class="hud-bottom">
   <div id="dock" class="dock glass">
     <nav id="roomBar" class="rooms" aria-label="Místnosti" aria-hidden="true">
-      <button type="button" data-room="exterior" data-on="ext" hidden>Celý dům</button>
-      <button type="button" data-room="patio" data-on="ext" hidden>Terasa</button>
-      <button type="button" data-room="balcony" data-on="ext" hidden>Balkon</button>
+      <button type="button" data-room="areal" data-on="ext sklep" hidden>Celý areál</button>
+      <button type="button" data-room="exterior" data-on="ext sklep" hidden>Dům z ulice</button>
+      <button type="button" data-room="patio" data-on="ext sklep" hidden>Terasa</button>
+      <button type="button" data-room="balcony" data-on="ext sklep" hidden>Balkon</button>
+      <button type="button" data-room="zahrada" data-on="ext sklep" hidden>Zahrada</button>
+      <button type="button" data-room="sklepkulna" data-on="ext sklep" hidden>Sklep &amp; Kůlna</button>
+      <button type="button" data-room="sklep" data-on="ext sklep" hidden>Uvnitř sklepa</button>
       <button type="button" data-room="living" data-on="1NP both" hidden>Obývací pokoj</button>
       <button type="button" data-room="kitchen" data-on="1NP both" hidden>Kuchyně</button>
       <button type="button" data-room="mezzanine" data-on="2NP both" hidden>Galerie</button>
@@ -71,14 +75,18 @@
       <button type="button" data-room="bath" data-on="2NP both" hidden>Koupelna</button>
       <button type="button" data-room="study" data-on="2NP both" hidden>Dětský pokoj 1</button>
       <button type="button" data-room="green" data-on="2NP both" hidden>Dětský pokoj 2</button>
+      <button type="button" data-room="kutloch" data-on="2NP" hidden>Kutloch</button>
+      <button type="button" data-room="garage" data-on="garage" hidden>Garáž</button>
+      <button type="button" data-room="kotelna" data-on="garage" hidden>Kotelna</button>
+      <button type="button" data-room="pradelna" data-on="garage" hidden>Prádelna</button>
     </nav>
     <div class="dock-main">
       <nav id="floorSwitch" class="seg" role="group" aria-label="Podlaží">
-        <button type="button" data-floor="ext">Exteriér</button>
+        <button type="button" data-floor="ext">Celý areál</button>
         <button type="button" data-floor="both" class="is-active">Obě patra</button>
-        <button type="button" data-floor="2NP">Patro</button>
-        <button type="button" data-floor="1NP">Přízemí</button>
-        <button type="button" data-floor="garage">Garáž</button>
+        <button type="button" data-floor="2NP" title="Horní podlaží s kutlochem">2NP</button>
+        <button type="button" data-floor="1NP" title="Přízemí">1NP</button>
+        <button type="button" data-floor="garage" title="Garáž, kotelna, prádelna a sklad">1PP (Suterén)</button>
       </nav>
       <i class="rule" aria-hidden="true"></i>
       <nav id="presetDock" class="scenes" aria-label="Scény">

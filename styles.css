@@ -49,7 +49,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .dock .rooms button.is-active { background: rgba(70, 54, 38, 0.12); color: var(--text); }
 .dock .rule { flex: 0 0 1px; align-self: stretch; margin: 7px 5px; background: var(--line); }
 .dock .ghost { color: var(--text); }
-.rooms { justify-content: center; max-height: 0; opacity: 0; transition: max-height 0.28s ease, opacity 0.2s ease, margin 0.28s ease; }
+.rooms { justify-content: safe center; max-height: 0; opacity: 0; transition: max-height 0.28s ease, opacity 0.2s ease, margin 0.28s ease; }
+.rooms { overscroll-behavior-x: contain; }
 .rooms.is-open { max-height: 44px; opacity: 1; margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
 
 /* ---------- 3D device pins ---------- */
@@ -120,8 +121,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
   .dock .rule { display: none; }
   .rooms { justify-content: flex-start; }
 }
+@media (max-width: 720px) {
+  .dock .seg button { padding: 10px 9px; font-size: 12.5px; }
+}
 @media (max-width: 420px) {
   .dock button { padding: 10px 10px; font-size: 12.5px; }
+  .dock .seg button { padding: 10px 7px; font-size: 12px; }
   .pill { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {

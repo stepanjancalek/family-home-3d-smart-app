@@ -1,6 +1,7 @@
 // studio.js — Studio Diorama mode (both floors / 1NP / 2NP / Garage): warm taupe table, crisp sun shadow + tight contact shadow, bevelled walnut plinth.
 import * as THREE from 'three';
 import { LIGHT } from './materials_v4.js';
+import { isOutdoor } from './cutaway.js';
 
 // --- Inverse of three's NeutralToneMapping: display-linear target -> scene value, so backdrop and section caps land on their exact hex ---
 export function neutralInverse(target, exposure = 1) {
@@ -78,12 +79,14 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
   // ---------------------------------------------------------------- walnut maquette plinth
   // Bevelled walnut board under each diorama + a plaster massing block under the raised great room.
   // blocks: [x0, x1, y0, y1, z0, z1]; board: [x0, x1, z0, z1, top y] of the house footprint, the board overhangs it by BOARD_M.
-  const BOARD_T = 0.22, BOARD_M = 0.55, BEVEL = 0.03;
+  const BOARD_M = 0.55, BEVEL = 0.03;
+  // t = board thickness; pit = plan opening for the sunken boiler pit of the 1PP (floor -1.67, below the top of the board)
+  const PIT = [0.46, 1.82, 1.93, 5.27], T_BASE = 0.36, T_FLOOR = 0.22;
   const BASES = {
-    '1NP': { blocks: [[-5.74, 0.06, -1.36, -0.185, -5.52, 6.02]], board: [-5.74, 5.82, -5.52, 6.02, -1.36] },
-    both: { blocks: [[-5.74, 0.06, -1.36, -0.185, -5.52, 6.02]], board: [-5.74, 5.82, -5.52, 6.02, -1.36] },   // the garage half-storey itself carries the 2NP
-    '2NP': { blocks: [], board: [-0.04, 5.82, -5.52, 6.02, 1.375], well: [0.02, 2.53, -0.98, 1.53] },   // well = open stairwell
-    garage: { blocks: [], board: [-0.12, 5.82, -5.52, 6.02, -1.36] },
+    '1NP': { blocks: [[-5.74, -0.125, -1.46, -0.185, -5.77, 6.02]], board: [-5.74, 6.31, -5.77, 7.68, -1.46], t: T_BASE, pit: PIT },
+    both: { blocks: [[-5.74, -0.125, -1.46, -0.185, -5.77, 6.02]], board: [-5.74, 6.31, -5.77, 7.68, -1.46], t: T_BASE, pit: PIT },   // the basement storey itself carries the 2NP
+    '2NP': { blocks: [[-1.945, -0.105, 1.375, 2.698, 1.36, 6.04]], board: [-1.96, 6.05, -5.75, 6.05, 1.375], t: T_FLOOR, well: [0.02, 2.53, -0.98, 1.53] },   // block = carries the raised kutloch, well = open stairwell
+    garage: { blocks: [], board: [-0.14, 6.31, -5.77, 7.68, -1.46], t: T_BASE, pit: PIT },
   };
   function walnutTexture() {   // 1 tile = 2 m, planks run along X; mean colour #6f5138
     const W = 1024, cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d');
@@ -103,12 +106,12 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
   const baseMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Plaster', color: 0xc6b7a3, roughness: 0.9, metalness: 0 });
   const walnutMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Walnut', map: walnutTexture(), roughness: 0.5, metalness: 0, envMapIntensity: 0.6 });
   const wellMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Well', color: 0x3f362e, roughness: 1, metalness: 0, envMapIntensity: 0.3, side: THREE.BackSide });
-  function bevelledBoard(x0, x1, z0, z1, yTop, well) {
+  function bevelledBoard(x0, x1, z0, z1, yTop, well, T) {
     const sh = new THREE.Shape(), w = x1 - x0, d = z1 - z0, r = 0.06;   // y of the shape = -z after the rotation
     sh.moveTo(r, 0); sh.lineTo(w - r, 0); sh.quadraticCurveTo(w, 0, w, r); sh.lineTo(w, d - r); sh.quadraticCurveTo(w, d, w - r, d);
     sh.lineTo(r, d); sh.quadraticCurveTo(0, d, 0, d - r); sh.lineTo(0, r); sh.quadraticCurveTo(0, 0, r, 0);
     if (well) { const [a, b, c, e] = [well[0] - x0, well[1] - x0, well[2] - z0, well[3] - z0], h = new THREE.Path(); h.moveTo(a, c); h.lineTo(a, e); h.lineTo(b, e); h.lineTo(b, c); h.closePath(); sh.holes.push(h); }
-    const g = new THREE.ExtrudeGeometry(sh, { depth: BOARD_T - 2 * BEVEL, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelOffset: -BEVEL, bevelSegments: 4, curveSegments: 6 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: T - 2 * BEVEL, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelOffset: -BEVEL, bevelSegments: 4, curveSegments: 6 });
     g.rotateX(Math.PI / 2); g.translate(x0, yTop - BEVEL, z0);          // the extrusion points down; top face at yTop
     return g;
   }
@@ -120,10 +123,10 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
       m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.receiveShadow = true; m.castShadow = true; grp.add(m);
     }
     const [x0, x1, z0, z1, y] = B.board;
-    const board = new THREE.Mesh(bevelledBoard(x0 - BOARD_M, x1 + BOARD_M, z0 - BOARD_M, z1 + BOARD_M, y, B.well), walnutMat);
+    const board = new THREE.Mesh(bevelledBoard(x0 - BOARD_M, x1 + BOARD_M, z0 - BOARD_M, z1 + BOARD_M, y, B.well || B.pit, B.t), walnutMat);
     board.receiveShadow = true; board.castShadow = true; board.name = `MaquetteBoard_${k}`; grp.add(board);
     if (B.well) {   // dark taupe stairwell instead of the board showing through as a floor
-      const [a, b, c, d] = B.well, hgt = 1.38 - (y - BOARD_T) - 0.004;
+      const [a, b, c, d] = B.well, hgt = 1.38 - (y - B.t) - 0.004;
       const well = new THREE.Mesh(new THREE.BoxGeometry(b - a, hgt, d - c), wellMat); well.position.set((a + b) / 2, 1.38 - hgt / 2, (c + d) / 2); well.receiveShadow = true;
       well.geometry.setIndex([...well.geometry.index.array].filter((_, i) => i < 12 || i >= 18));   // open top (+Y face removed)
       well.name = 'StairWell'; grp.add(well);
@@ -131,12 +134,12 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
     scene.add(grp); bases[k] = grp;
   }
   function setMode(floor) {
-    active = floor !== 'ext';
+    active = !isOutdoor(floor);
     mixTarget = active ? 1 : 0;
     const key = floor === 'garage' ? 'garage' : floor;
     const b = BASES[key];
     if (b) {
-      const [x0, x1, z0, z1, top] = b.board, w = x1 - x0 + 2 * BOARD_M, d = z1 - z0 + 2 * BOARD_M, y = top - BOARD_T;
+      const [x0, x1, z0, z1, top] = b.board, w = x1 - x0 + 2 * BOARD_M, d = z1 - z0 + 2 * BOARD_M, y = top - b.t;
       shadowPlane.position.set((x0 + x1) / 2, y - 0.004, (z0 + z1) / 2); shadowPlane.scale.set(w + 2 * SH_M, 1, d + 2 * SH_M);
       shadowMat.map = shadowTex(+w.toFixed(2), +d.toFixed(2)); shadowMat.needsUpdate = true;
       catcher.position.set((x0 + x1) / 2, y - 0.008, (z0 + z1) / 2);

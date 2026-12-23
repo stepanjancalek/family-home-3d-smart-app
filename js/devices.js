@@ -1,7 +1,8 @@
 // devices.js — smart-home registry, 3D device pins, inline control card, drawer, whole-house scene presets.
 import * as THREE from 'three';
+import { isOutdoor } from './cutaway.js';
 
-const ROOM_LABEL = { exterior: 'Exteriér', balcony: 'Balkon', living: 'Obývací pokoj', kitchen: 'Kuchyně', mezzanine: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský pokoj 2', study: 'Dětský pokoj 1', garage: 'Garáž', patio: 'Terasa' };
+const ROOM_LABEL = { exterior: 'Exteriér', balcony: 'Balkon', living: 'Obývací pokoj', kitchen: 'Kuchyně', mezzanine: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský pokoj 2', study: 'Dětský pokoj 1', garage: 'Garáž', patio: 'Terasa', areal: 'Celý areál', zahrada: 'Zahrada', sklepkulna: 'Sklep a kůlna', sklep: 'Sklep', kutloch: 'Kutloch', kotelna: 'Kotelna', pradelna: 'Prádelna' };
 
 export function createDevices(ctx) {
   const { camera, renderer, $, fx, cutaway, ROOMS } = { ...ctx, fx: ctx.fx };
@@ -21,18 +22,23 @@ export function createDevices(ctx) {
     L('bath', 'Světlo u zrcadla', 'bath', ['2NP'], 'bath', 18, [5.15, 3.45, 0.62]),
     L('green', 'Světlo v dětském pokoji 2', 'green', ['2NP'], 'green', 18, [1.55, 3.4, 3.70]),
     L('study', 'Světlo v dětském pokoji 1', 'study', ['2NP'], 'study', 18, [4.10, 3.4, 3.70]),
-    L('balcony', 'Lucerna na balkoně', 'balcony', ['ext'], 'balcony', 10, [2.75, 3.0, 6.0]),
-    { id: 'garageDoor', name: 'Garážová vrata', room: 'garage', showOn: ['ext', '1NP', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(3.40, 1.7, 6.0), on: false, level: 1, actions: [['Otevřít', 1], ['Zavřít', 0]] },
-    L('garageLight', 'Světlo v garáži', 'garage', ['1NP', 'garage'], 'garage', 40, [2.85, 0.95, 1.8]),
+    L('balcony', 'Lucerna na balkoně', 'balcony', ['ext'], 'balcony', 10, [2.75, 3.0, 6.1]),
+    { id: 'garageDoor', name: 'Garážová vrata', room: 'garage', showOn: ['ext', '1NP', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(4.32, 0.75, 7.70), on: false, level: 1, actions: [['Otevřít', 1], ['Zavřít', 0]] },
+    L('garageLight', 'Světlo v garáži', 'garage', ['1NP', 'garage'], 'garage', 40, [4.36, 0.95, 3.2]),
+    L('laundryLight', 'Světlo v prádelně', 'pradelna', ['garage'], 'laundry', 24, [2.75, 0.95, -3.2]),
+    L('boilerLight', 'Světlo v kotelně', 'kotelna', ['garage'], 'boiler', 18, [1.55, 0.95, 5.2]),
+    L('kutlochLight', 'Světlo v kutlochu', 'kutloch', ['2NP'], 'kutloch', 9, [-0.45, 3.95, 3.3]),
+    L('sklepLight', 'Světla ve sklepě', 'sklep', ['sklep'], 'sklep', 27, [3.45, 2.05, -22.1]),
     { id: 'fire', name: 'Venkovní krb', room: 'patio', showOn: ['ext'], type: 'fire', watts: 0, pin: new THREE.Vector3(-6.45, 2.55, -3.75), on: false, level: 1 },
     { id: 'strings', name: 'Světla na terase', room: 'patio', showOn: ['ext'], type: 'strings', watts: 25, pin: new THREE.Vector3(-7.05, 2.7, -0.35), on: false, level: 0.8 },
-    { id: 'ac', name: 'Tepelné čerpadlo', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.3, -3.0) + 1.05, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
+    { id: 'ac', name: 'Tepelné čerpadlo', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.34, -3.0) + 1.10, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
   ];
-  const SHORT = { living: 'Světla', tv: 'Televize', vacuum: 'Vysavač', hearth: 'Krb', kitchenPendant: 'Kuchyně', dining: 'Jídelna', mezz: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský 2', study: 'Dětský 1', balcony: 'Balkon', garageDoor: 'Vrata', garageLight: 'Garáž', fire: 'Venkovní krb', strings: 'Terasa', ac: 'Čerpadlo' };
+  const SHORT = { living: 'Světla', tv: 'Televize', vacuum: 'Vysavač', hearth: 'Krb', kitchenPendant: 'Kuchyně', dining: 'Jídelna', mezz: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský 2', study: 'Dětský 1', balcony: 'Balkon', garageDoor: 'Vrata', garageLight: 'Garáž', laundryLight: 'Prádelna', boilerLight: 'Kotelna', kutlochLight: 'Kutloch', sklepLight: 'Sklep', fire: 'Venkovní krb', strings: 'Terasa', ac: 'Čerpadlo' };
   devices.forEach((d) => { d.short = SHORT[d.id] || d.name; });
   const byId = Object.fromEntries(devices.map((d) => [d.id, d]));
   // 'Obě patra' shows every device of the two living floors (the garage ceiling light sits inside the closed base)
-  devices.forEach((d) => { if ((d.showOn.includes('1NP') || d.showOn.includes('2NP')) && d.id !== 'garageLight') d.showOn.push('both'); });
+  devices.forEach((d) => { if ((d.showOn.includes('1NP') || d.showOn.includes('2NP')) && d.id !== 'garageLight' && d.id !== 'kutlochLight') d.showOn.push('both'); });
+  devices.forEach((d) => { if (d.showOn.includes('ext')) d.showOn.push('sklep'); });     // the opened cellar still stands in the whole estate
   devices.find((d) => d.id === 'strings').showOn = []; // string lights are drawer-only (no pin)
 
   const watts = (d) => {
@@ -63,7 +69,7 @@ export function createDevices(ctx) {
   // ------------------------------------------------------------ scene presets
   // Diffuse light of the house comes from the Cycles bake: dusk = day / blue-hour cross-fade, key = its exposure, tint = its grade.
   // sun azimuth: sun.position = (sin az, ., cos az). az -2.21, el 0.489 (28 deg) = the bake sun (bake_lightmaps_v4.py) for everything unbaked.
-  const ALL_OFF = { living: [0], kitchenPendant: [0], dining: [0], mezz: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], hearth: [0], tv: [0], vacuum: [0], ac: [0, 0.3, 20], garageDoor: [0], garageLight: [0] };
+  const ALL_OFF = { living: [0], kitchenPendant: [0], dining: [0], mezz: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], hearth: [0], tv: [0], vacuum: [0], ac: [0, 0.3, 20], garageDoor: [0], garageLight: [0], laundryLight: [0], boilerLight: [0], kutlochLight: [0], sklepLight: [0] };
   const dev = (o) => ({ ...ALL_OFF, ...o });
   const BAKE_SUN = { sunAz: -2.21, sunEl: 0.489 };
   const PRESETS = {
@@ -78,7 +84,7 @@ export function createDevices(ctx) {
       dev: dev({ living: [1, 0.35], kitchenPendant: [1, 0.5], dining: [1, 0.7], hearth: [1], balcony: [1, 0.6], strings: [1, 0.7], ac: [1, 0.4, 21.5] }) },
     // Večer — blue hour: Cycles dusk bake (small practicals + hearth + path lights), twilight sky, glowing windows from outside
     evening: { night: true, dusk: 1.0, env: { key: 0.55, tint: 0xffffff, dusk: 1.0, glow: 0.85, glowCol: 0xff8548, sunAz: -1.2, sunEl: -0.08, sunInt: 0.0, sunCol: 0x6f7fd0, hemiInt: 0.3, envInt: 0.26, top: 0x0d1630, mid: 0x26365e, hor: 0x7a5a66, hemiSky: 0x6b7fc0, hemiGnd: 0x1a1d22, fogNear: 40 }, glass: 0.85,
-      dev: dev({ living: [1, 0.8], kitchenPendant: [1, 0.6], dining: [1, 0.6], mezz: [1, 0.7], master: [1, 0.6], bath: [1, 0.5], green: [1, 0.5], study: [1, 0.6], balcony: [1, 1], strings: [1, 0.8], fire: [1], hearth: [1], garageLight: [1, 0.5], ac: [1, 0.5, 22] }) },
+      dev: dev({ living: [1, 0.8], kitchenPendant: [1, 0.6], dining: [1, 0.6], mezz: [1, 0.7], master: [1, 0.6], bath: [1, 0.5], green: [1, 0.5], study: [1, 0.6], balcony: [1, 1], strings: [1, 0.8], fire: [1], hearth: [1], garageLight: [1, 0.5], laundryLight: [1, 0.6], boilerLight: [1, 0.5], kutlochLight: [1, 0.6], sklepLight: [1, 0.7], ac: [1, 0.5, 22] }) },
     // Kino — dark living room, only the TV + a whisper of lamp light
     movie: { night: true, dusk: 0.5, env: { key: 0.2, tint: 0xdfe6ff, dusk: 1.0, glow: 0.2, glowCol: 0x6a5a8a, sunAz: -0.4, sunEl: -0.3, sunInt: 0.0, sunCol: 0x7f96d0, hemiInt: 0.15, envInt: 0.12, top: 0x05080f, mid: 0x0b1428, hor: 0x1b2540, hemiSky: 0x4f63a0, hemiGnd: 0x15181c, fogNear: 40 }, glass: 0.3,
       dev: dev({ living: [1, 0.08], tv: [1], mezz: [1, 0.15], ac: [1, 0.5, 22] }) },
@@ -94,7 +100,7 @@ export function createDevices(ctx) {
   const glassMats = new Set();
   ctx.cutaway.world.traverse((o) => { if (o.isMesh && o.material && /glass/i.test(o.material.name) && o.material.emissive) glassMats.add(o.material); });
   let glassGlow = 0, glassNow = -1;   // seen from outside only: inside the dioramas the window cards show the sky instead
-  function applyGlassGlow() { const v = cutaway.floor === 'ext' ? glassGlow : 0; if (v === glassNow) return; glassNow = v; glassMats.forEach((m) => { m.emissive.setHex(0xffa850); m.emissiveIntensity = v * (m.opacity > 0.5 ? 0.35 : 0.45); }); }
+  function applyGlassGlow() { const v = isOutdoor(cutaway.floor) ? glassGlow : 0; if (v === glassNow) return; glassNow = v; glassMats.forEach((m) => { m.emissive.setHex(0xffa850); m.emissiveIntensity = v * (m.opacity > 0.5 ? 0.35 : 0.45); }); }
   function setPreset(name, immediate = false) {
     const p = PRESETS[name]; if (!p) return false;
     currentPreset = name;
@@ -108,7 +114,7 @@ export function createDevices(ctx) {
     glassGlow = p.glass || 0; applyGlassGlow();
     if (ctx.studio) ctx.studio.setNight(!!p.night);
     if (ctx.fx && ctx.fx.setDusk) ctx.fx.setDusk(p.dusk || 0);
-    if (p.fly && !immediate && ctx.setFloor && cutaway.floor === 'ext') ctx.setFloor(p.fly);   // from outside: open the maquette; an open floor stays where it is
+    if (p.fly && !immediate && ctx.setFloor && isOutdoor(cutaway.floor)) ctx.setFloor(p.fly);   // from outside: open the maquette; an open floor stays where it is
     doc.querySelectorAll('#presetDock button').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === name));
     refreshAll(); return true;
   }
@@ -132,8 +138,10 @@ export function createDevices(ctx) {
     [['living'], HALL, [-2.40, 1.8, -3.40], 2.5], [['dining'], HALL, [-4.02, 1.8, 0.20], 2.2], [['kitchenPendant'], [-5.45, 0, 2.2, -3.05, 2.5, 5.80], [-4.6, 1.5, 4.6], 1.7],
     [['mezz'], [0.05, 1.5, -5.21, 2.38, 3.9, -1.0], [0.4, 3.1, -4.9], 2.6], [['master'], [2.52, 1.5, -5.21, 5.51, 3.9, -1.9], [5.2, 2.3, -3.45], 2.8],
     [['bath'], [3.76, 1.5, -1.79, 5.51, 3.9, 1.54], [5.0, 3.5, 0.5], 2.6], [['green'], [0.10, 1.5, 1.72, 2.72, 3.9, 5.72], [1.55, 3.6, 3.70], 3.0],
-    [['study'], [2.84, 1.5, 1.66, 5.51, 3.9, 5.79], [4.10, 3.6, 3.70], 3.0], [['garageLight'], [0.0, -1.2, -5.21, 5.52, 1.38, 5.72], [2.85, 0.4, 1.4], 4.0],
+    [['study'], [2.84, 1.5, 1.66, 5.51, 3.9, 5.79], [4.10, 3.6, 3.70], 3.0], [['garageLight'], [2.90, -1.2, 1.56, 5.80, 1.38, 7.25], [4.36, 0.4, 3.6], 3.6],
     [['hearth'], HALL, [-4.8, 0.6, -3.75], 1.4],
+    [['laundryLight'], [0.20, -1.2, -5.19, 5.46, 1.38, 1.50], [2.75, 0.6, -2.6], 3.6], [['boilerLight'], [0.20, -1.7, 1.93, 2.90, 1.38, 7.20], [1.9, 0.6, 4.4], 3.0],
+    [['kutlochLight'], [-1.94, 2.70, 1.36, 0.06, 4.4, 6.04], [-0.1, 3.8, 2.4], 2.6], [['sklepLight'], [1.2, 0.2, -25.5, 5.7, 5.0, -21.0], [3.45, 2.6, -22.6], 3.2],
   ];
   const mv4 = ctx.materialsV4;
   ZONES.forEach(([, box, pos, r], i) => mv4.defineRoom(i, { box, pos, r }));
@@ -270,9 +278,9 @@ export function createDevices(ctx) {
   const HIT = {
     living: [[-2.80, 1.80, -3.80, -2.00, 2.30, -3.00]], dining: [[-4.28, 1.90, -0.51, -3.76, 2.26, 0.91]], kitchenPendant: [[-5.45, 1.40, 3.65, -5.05, 1.56, 5.75]],
     tv: [[-5.42, 0.94, -3.00, -5.28, 1.70, -1.70]], hearth: [[-5.34, 0.42, -4.20, -5.06, 1.08, -3.30]],
-    mezz: [[0.12, 2.90, -5.18, 0.68, 3.35, -4.62]], master: [[5.05, 1.98, -4.72, 5.40, 2.45, -4.38], [5.05, 1.98, -2.52, 5.40, 2.45, -2.18]],
+    laundryLight: [], boilerLight: [], mezz: [[0.12, 2.90, -5.18, 0.68, 3.35, -4.62]], master: [[5.05, 1.98, -4.72, 5.40, 2.45, -4.38], [5.05, 1.98, -2.52, 5.40, 2.45, -2.18]],
     bath: [[5.38, 2.62, 0.32, 5.50, 3.66, 0.92]],
-    balcony: [[2.58, 2.42, 5.88, 2.82, 2.86, 6.12]], garageDoor: [[1.95, -1.20, 5.68, 4.85, 1.05, 5.86]], fire: [[-6.60, 0.50, -4.20, -6.24, 1.30, -3.30]],
+    balcony: [[2.58, 2.42, 5.88, 2.82, 2.86, 6.12]], garageDoor: [[3.07, -1.12, 7.10, 5.58, 0.96, 7.66]], kutlochLight: [[-0.05, 3.83, 1.96, 0.06, 4.00, 2.26]], fire: [[-6.60, 0.50, -4.20, -6.24, 1.30, -3.30]],
   };
   const HUNG = { tv: ['f1', 'west'], bath: ['f2', 'east'], garageDoor: ['garage', 'front'] };   // sits on a wall: not clickable while that wall is cut away
   const gone = (id) => { const w = HUNG[id]; if (!w) return false; const c = cutaway.sides.find((q) => q.floor === w[0] && q.side === w[1]); return c.cur < (id === 'bath' ? 2.5 : 1); };

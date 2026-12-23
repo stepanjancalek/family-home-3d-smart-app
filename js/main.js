@@ -11,7 +11,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
-import { createCutaway, FLOOR_ALIAS } from './cutaway.js';
+import { createCutaway, FLOOR_ALIAS, isOutdoor } from './cutaway.js';
 import { buildFurnishing } from './furnishing.js';
 import { createDevices } from './devices.js';
 import { terrainY, LIDAR_RECT } from './terrain.js';
@@ -75,7 +75,7 @@ composer.addPass(scenePass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1280, 800), 0.18, 0.35, 1.05);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-const TARGET_MIN = new THREE.Vector3(-16, -2.5, -20), TARGET_MAX = new THREE.Vector3(16, 8, 18);
+const TARGET_MIN = new THREE.Vector3(-18, -2.5, -27), TARGET_MAX = new THREE.Vector3(16, 8, 20);
 
 // ------------------------------------------------------------------ texture utilities
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap', 'displacementMap', 'specularIntensityMap', 'specularColorMap', 'transmissionMap', 'thicknessMap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'anisotropyMap', 'gradientMap'];
@@ -243,7 +243,7 @@ scene.add(sky);
 const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 190 });
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 190 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
 scene.add(sun, sun.target);
 sun.target.position.set(0, 0, 0);
@@ -267,7 +267,7 @@ function hillH(x, z) {
   const rise = sm(28, 80, r) * (3.5 + 9 * hn(x, z)) + sm(90, 230, r) * (14 + 30 * hn(x + 40, z - 70));
   return lawn + rise * (r > 24 ? 1 : 0);
 }
-// REAL ground: exact LiDAR height inside the measured 43 x 49 m grid (same function as the GLB terrain mesh), blended into the
+// REAL ground: exact LiDAR height inside the measured 42 x 52 m plot (same function as the GLB terrain mesh), blended into the
 // rolling hills beyond it. Every tree / shrub / hedge is planted with groundY(x, z) — never at a flat Y.
 function groundY(x, z) {
   const R = LIDAR_RECT;
@@ -278,7 +278,7 @@ function groundY(x, z) {
 }
 function buildHills() {
   const A = 72, R = 20, r0 = 10, r1 = 240;
-  const pos = [], col = [], idx = [];
+  const pos = [], col = [], idx = [], deep = [];      // deep = well inside the plot: the GLB terrain is the only ground there (basement, pit and cellar lie below it)
   const lo = new THREE.Color(0x2f5a22), hi = new THREE.Color(0x6b8a34), dk = new THREE.Color(0x1d4020), c = new THREE.Color();
   for (let j = 0; j <= R; j++) {
     const r = r0 + (r1 - r0) * Math.pow(j / R, 1.6);
@@ -286,12 +286,12 @@ function buildHills() {
       const a = (i / A) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r;
       const inside = x > LIDAR_RECT.x0 && x < LIDAR_RECT.x1 && z > LIDAR_RECT.z0 && z < LIDAR_RECT.z1;
       const y = groundY(x, z) - (inside ? 0.7 : 0);   // hidden 0.7 m below the real LiDAR terrain mesh (no z-fight, no void)
-      pos.push(x, y, z);
+      pos.push(x, y, z); deep.push(x > LIDAR_RECT.x0 + 1.5 && x < LIDAR_RECT.x1 - 1.5 && z > LIDAR_RECT.z0 + 1.5 && z < LIDAR_RECT.z1 - 1.5);
       c.copy(dk).lerp(lo, hn(x * 1.7, z * 1.7)).lerp(hi, sm(2, 28, y) * 0.8);
       col.push(c.r, c.g, c.b);
     }
   }
-  for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; if (deep[a] && deep[a + 1] && deep[b] && deep[b + 1]) continue; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -378,13 +378,13 @@ function buildFoliage() {
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
     group.add(im); if (trunk) { trunk.instanceMatrix.needsUpdate = true; group.add(trunk); }
   };
-  const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -19 && x < 19 && z > -19 && z < 26)) return [x, z]; } };
+  const ring = (rMin, rMax) => { for (;;) { const a = rnd() * 6.283, r = rMin + rnd() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!(x > -21 && x < 23 && z > -29 && z < 26)) return [x, z]; } };
   place(spruce, 64, () => { const [x, z] = ring(40, 120); const s = 1.4 + rnd() * 2.2; return { x, y: groundY(x, z) - 0.12, z, s, h: 0.33 + rnd() * 0.05, sat: 0.55, l: 0.09 + rnd() * 0.06 }; }, 'Spruces', { mat: mats.canopy });
   // (cone cypresses replaced by columnar instances of the sculpted Blender spruce: instanceSpruces)
   if (false) place(cypress, 26, (i) => { const side = i % 2 ? 1 : -1; const x = side * (19.5 + rnd() * 4), z = -10 + rnd() * 30; return { x, y: groundY(x, z) - 0.1, z, s: 0.9 + rnd() * 0.5, sy: 0.9 + rnd() * 0.6, h: 0.35, sat: 0.55, l: 0.1 + rnd() * 0.05 }; }, 'Cypresses');
   // (no thuja rows along the driveway: ref_03 / ref_15 show open lawn + the sculpted Blender beds there)
-  place(shrub, 18, (i) => { const f = i % 3; let x, z; if (f === 0) { x = 12.5 + rnd() * 4; z = -6 + rnd() * 20; } else { x = -13 + rnd() * 26; z = -18 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
-  place(canopy, 16, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -17 + rnd() * 2.5; z = 11 + rnd() * 6; } else if (f === 1) { x = 11 + rnd() * 5; z = 2 + rnd() * 12; } else { x = -14 + rnd() * 28; z = -17 - rnd() * 4; } return { x, y: groundY(x, z) - 0.08, z, s: 0.9 + rnd() * 0.7, h: 0.24 + rnd() * 0.09, sat: 0.45, l: 0.34 + rnd() * 0.1 }; }, 'BroadleafTrees', { mat: mats.canopy, trunk: barkTrunkOnly, trunkMat: mats.bark });
+  place(shrub, 18, (i) => { const f = i % 3; let x, z; if (f === 0) { x = 13.5 + rnd() * 4; z = -8 + rnd() * 16; } else { x = (f === 1 ? -14 : 7) + rnd() * 7; z = -26.4 - rnd() * 3; } return { x, y: groundY(x, z) - 0.1, z, s: 0.8 + rnd() * 0.9, h: 0.24 + rnd() * 0.08, sat: 0.5, l: 0.13 + rnd() * 0.08 }; }, 'Shrubs');
+  place(canopy, 16, (i) => { const f = i % 3; let x, z; if (f === 0) { x = -17 + rnd() * 2.5; z = 11 + rnd() * 6; } else if (f === 1) { x = 13.5 + rnd() * 4; z = -10 + rnd() * 16; } else { x = -15 + rnd() * 30; z = -28.5 - rnd() * 6; } /* orchard above the slope, trees behind the woodpile */ return { x, y: groundY(x, z) - 0.08, z, s: 0.9 + rnd() * 0.7, h: 0.24 + rnd() * 0.09, sat: 0.45, l: 0.34 + rnd() * 0.1 }; }, 'BroadleafTrees', { mat: mats.canopy, trunk: barkTrunkOnly, trunkMat: mats.bark });
   return group;
 }
 // sculpted Blender spruce (cards + core + trunk from family_home.glb) instanced into the 22..40 m band around the plot (critic P5:
@@ -400,12 +400,12 @@ function instanceSpruces(root) {
   const mats4 = [], Q = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
   while (mats4.length < 14) {   // broad blue spruces in the 22..40 m band
     const a = r() * 6.283, rad = 22 + r() * 18, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-    if (x > -19 && x < 19 && z > -19 && z < 26) continue;
+    if (x > -20 && x < 22 && z > -28.5 && z < 26) continue;
     const sc = 0.95 + r() * 0.75;
     mats4.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundY(x, z) - 0.06, z), Q(r() * 6.283), new THREE.Vector3(sc, sc * (0.9 + r() * 0.3), sc)));
   }
   for (let i = 0; i < 14; i++) {  // slim columnar conifers along the East / West plot edges (where the cone cypresses stood)
-    const side = i % 2 ? 1 : -1, x = side * (19.5 + r() * 4), z = -10 + r() * 30, sc = 0.8 + r() * 0.35;
+    const side = i % 2 ? 1 : -1, x = side > 0 ? 21.5 + r() * 4 : -19.5 - r() * 4, z = side > 0 ? -22 + r() * 30 : -10 + r() * 30, sc = 0.8 + r() * 0.35;
     mats4.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundY(x, z) - 0.06, z), Q(r() * 6.283), new THREE.Vector3(sc * 0.5, sc * (1.05 + r() * 0.35), sc * 0.5)));
   }
   const N = mats4.length;
@@ -428,7 +428,7 @@ function upgradeFoliageMaterials(mv4) {
 function buildYardExtras() {
   const g = new THREE.Group(); g.name = 'YardExtras';
     const sub = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f5a22, roughness: 1 }));
-  sub.position.y = -1.32; sub.name = 'SubGround'; g.add(sub);
+  sub.position.y = -3.4;      // below the lowest measured ground (street, -2.5) and the boiler pit sub.name = 'SubGround'; g.add(sub);
   // driveway retaining wall + edge curb are real GLB geometry (Driveway_RetainWall_* / Driveway_Curb_*) draped on the LiDAR slope
   return g;
 }
@@ -464,8 +464,8 @@ function applyEnv() {
   sun.position.set(Math.sin(s.sunAz) * cp, Math.sin(s.sunEl), Math.cos(s.sunAz) * cp).multiplyScalar(90);
   const inStudio = !!(studio && studio.active);
   sun.color.copy(s.sunCol); sun.intensity = s.sunInt * (inStudio ? 0.75 : 1);
-  // crisp plinth shadow: the 2048 px shadow map covers only +/-10 m around the maquette (2 cm texels before filtering)
-  const half = inStudio ? 10 : 24;
+  // crisp plinth shadow: the 2048 px shadow map covers only +/-10 m around the maquette (2 cm texels before filtering); outdoors the whole plot (+/-30 m)
+  const half = inStudio ? 10 : 30;
   if (sun.shadow.camera.right !== half) {
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half }); sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.radius = inStudio ? 6 : 2.5; sun.target.position.set(0, 0, 0); markShadows();
@@ -497,7 +497,11 @@ function markShadows() { shadowDirty = true; }
 
 // ------------------------------------------------------------------ rooms & fly-to
 const ROOMS = {
-  exterior: { floor: 'ext', pos: [12.5, 9.5, 16.5], tgt: [0.5, 1.8, 1.0] },
+  areal: { floor: 'ext', pos: [24.5, 21.5, 23.5], tgt: [-1.5, 0.0, -7.0] },                             // whole estate: house, garden, cellar, kulna
+  exterior: { floor: 'ext', pos: [12.5, 8.5, 19.5], tgt: [1.0, 1.6, 2.5] },
+  zahrada: { floor: 'ext', pos: [12.2, 9.0, -1.0], tgt: [-1.5, 0.2, -15.5] },
+  sklepkulna: { floor: 'ext', pos: [-4.0, 10.5, 1.0], tgt: [-5.8, 1.4, -19.5] },                        // over the roof edge into the garden: kulna left, cellar right
+  sklep: { floor: 'sklep', pos: [7.6, 5.9, -11.6], tgt: [3.45, 2.45, -23.2], light: [3.4, 2.2, -22.1] },
   balcony: { floor: 'ext', pos: [3.2, 4.8, 13.8], tgt: [2.6, 2.2, 6.4], light: [1.8, 3.2, 6.9] },
   living: { floor: '1NP', pos: [2.6, 6.4, 3.4], tgt: [-3.2, 0.6, -3.4], light: [-2.4, 2.3, -3.4] },
   kitchen: { floor: '1NP', pos: [1.2, 6.0, 9.4], tgt: [-4.4, 0.8, 4.2], light: [-4.3, 2.2, 3.4] },
@@ -506,18 +510,21 @@ const ROOMS = {
   bath: { floor: '2NP', pos: [1.2, 6.6, -4.4], tgt: [4.7, 2.1, 0.1], light: [4.7, 3.3, 0.0] },          // from the West: window, vanity, slate tub
   green: { floor: '2NP', pos: [6.4, 8.4, 0.2], tgt: [1.3, 2.1, 3.8], light: [1.55, 3.3, 3.7] },         // from the East: lime niche wall
   study: { floor: '2NP', pos: [-0.8, 8.0, -0.6], tgt: [4.2, 1.9, 3.8], light: [4.1, 3.3, 3.7] },
-  garage: { floor: 'garage', pos: [9.0, 4.8, 8.8], tgt: [3.4, -0.4, 1.8], light: [3.4, 0.8, 1.8] },
+  kutloch: { floor: '2NP', pos: [-6.4, 7.9, 0.6], tgt: [-0.80, 3.05, 3.75], light: [-0.8, 3.7, 3.7] },         // over the cut west wall into the under-roof room
+  garage: { floor: 'garage', pos: [11.6, 7.6, 9.4], tgt: [3.7, -0.7, 4.2], light: [4.4, 0.9, 4.4] },
+  kotelna: { floor: 'garage', pos: [-4.6, 6.6, 9.6], tgt: [1.9, -0.9, 4.3], light: [1.9, 0.9, 4.5] },
+  pradelna: { floor: 'garage', pos: [8.0, 6.4, -9.4], tgt: [2.8, -0.6, -2.9], light: [2.7, 0.9, -3.2] },
   patio: { floor: 'ext', pos: [-14.2, 3.0, 1.2], tgt: [-6.4, 1.0, -1.6], light: [-7.0, 2.2, 0.0] },
 };
-const FLOOR_DEFAULT = { ext: 'exterior', both: 'living', '2NP': 'master', '1NP': 'living', garage: 'garage' };
+const FLOOR_DEFAULT = { ext: 'areal', sklep: 'sklep', both: 'living', '2NP': 'master', '1NP': 'living', garage: 'garage' };
 // ---- Studio Diorama framing (critic P4): museum-maquette SE three-quarter view, long lens (25 deg), the whole floor fills ~82 %
 // of the viewport. Boxes = maquette board + walls (glTF metres). The fit is solved numerically against the live aspect ratio.
 // Elevation 33 deg (dir.y 0.61) for the single floors; 'both' looks down at 48 deg, so the raised East half never covers the great room behind it.
 const DIORAMA = {
-  both: { box: [-6.29, -1.58, -6.07, 6.37, 3.10, 6.57], dir: [0.56, 0.92, -0.62] },
-  '1NP': { box: [-6.29, -1.58, -6.07, 6.37, 2.42, 6.57], dir: [0.70, 0.61, -0.62] },
-  '2NP': { box: [-0.59, 1.155, -6.07, 6.37, 3.70, 6.34], dir: [0.70, 0.61, -0.62] },
-  garage: { box: [-0.67, -1.58, -6.07, 6.37, 1.42, 6.57], dir: [0.70, 0.61, -0.62] },
+  both: { box: [-6.29, -1.82, -6.32, 6.86, 3.10, 8.23], dir: [0.56, 0.92, -0.62] },
+  '1NP': { box: [-6.29, -1.82, -6.32, 6.86, 2.42, 8.23], dir: [0.70, 0.61, -0.62] },
+  '2NP': { box: [-2.51, 1.155, -6.30, 6.60, 3.77, 6.60], dir: [0.70, 0.61, -0.62] },
+  garage: { box: [-0.69, -1.82, -6.32, 6.86, 1.42, 8.23], dir: [0.70, 0.61, -0.62] },
 };
 const DIORAMA_FOV = 25, DIORAMA_FILL = 0.82;
 function dioramaView(floor, aspect = camera.aspect) {
@@ -569,7 +576,7 @@ function stepFly(dt) {
 // any user input takes the camera back immediately
 controls.addEventListener('start', () => { fly = null; });
 
-const app = { currentRoom: 'exterior' };
+const app = { currentRoom: 'areal' };
 const ctx = {
   THREE, scene, camera, renderer, controls, canvas, ROOMS, groundY, sun, roomLight, fireLight, accentLight, hearthLight, MAX_ANISO, ANISO, stats,
   util: { loadModel, makeCanvasTexture, sanitizeTextures, sanitizeTexture, pruneMicroMeshes, mergeModelByMaterial, liteMaterial, normalizeForMerge, mergeGeometries },
@@ -578,12 +585,13 @@ const ctx = {
 
 applyEnv();
 
+const floorButton = (f) => (f === 'sklep' ? 'ext' : f);      // the opened cellar is part of the estate view
 function setFloor(f, { fly: doFly = true, room, instant = false } = {}) {
   if (!ctx.cutaway) return;
   f = FLOOR_ALIAS[f] || f;
   ctx.cutaway.setFloor(f, instant);
-  document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === f));
-  const key = room || (ROOMS[app.currentRoom] && ROOMS[app.currentRoom].floor === f ? app.currentRoom : FLOOR_DEFAULT[f]);
+  document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === floorButton(f)));
+  const key = room || FLOOR_DEFAULT[f];            // a floor button always shows the overview of that floor
   // floor buttons fly to the museum-diorama overview of that floor; room buttons still fly into the rooms
   if (doFly && !room && DIORAMA[f]) { app.currentRoom = FLOOR_DEFAULT[f]; document.querySelectorAll('#roomBar button').forEach((b) => b.classList.remove('is-active')); flyDiorama(f, instant); ctx.onRoomChange && ctx.onRoomChange(app.currentRoom); }
   else if (doFly) jumpToRoom(key, true, instant);
@@ -592,7 +600,7 @@ function setFloor(f, { fly: doFly = true, room, instant = false } = {}) {
 function jumpToRoom(name, fromFloor = false, instant = false) {
   const r = ROOMS[name]; if (!r) return false;
   app.currentRoom = name;
-  if (!fromFloor && ctx.cutaway.floor !== r.floor) { ctx.cutaway.setFloor(r.floor, instant); document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === r.floor)); ctx.onFloorChange && ctx.onFloorChange(r.floor); }
+  if (!fromFloor && ctx.cutaway.floor !== r.floor) { ctx.cutaway.setFloor(r.floor, instant); document.querySelectorAll('#floorSwitch button').forEach((b) => b.classList.toggle('is-active', b.dataset.floor === floorButton(r.floor))); ctx.onFloorChange && ctx.onFloorChange(r.floor); }
   document.querySelectorAll('#roomBar button').forEach((b) => b.classList.toggle('is-active', b.dataset.room === name));
   flyTo(r.pos, r.tgt, { fov: 38, instant });
   ctx.onRoomChange && ctx.onRoomChange(name);
@@ -621,7 +629,7 @@ let lodList = null, lodOut = null;
 function interiorLod() {
   const cw = ctx.cutaway; if (!cw || !cw.groups) return;
   const p = camera.position;
-  const out = cw.floor === 'ext' && (p.x < -6.4 || p.x > 6.0 || p.z < -6.0 || p.z > 8.0 || p.y > 9.0);
+  const out = isOutdoor(cw.floor) && (p.x < -6.4 || p.x > 6.0 || p.z < -6.0 || p.z > 8.0 || p.y > 9.0);
   if (out === lodOut) return; lodOut = out;
   if (!lodList && out) {   // built lazily the first time we go outside (after furnishing.js has populated F2)
     lodList = [];
@@ -724,7 +732,7 @@ async function boot() {
     setProgress(0.4, 'Zařizování pokojů…');
     ctx.fx = await buildFurnishing(ctx, (p) => setProgress(0.4 + 0.5 * p));
     ctx.emberMats = []; scene.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'Fireplace_Ember_Glow' && !ctx.emberMats.includes(o.material)) ctx.emberMats.push(o.material); });
-    for (const g of ['f1', 'f2', 'garage', 'spine', 'stairGlass', 'upper1', 'upper2']) mv4.probeTree(ctx.cutaway.groups[g]);   // JS props share the baked rooms' light level
+    for (const g of ['f1', 'f2', 'garage', 'kut', 'spine', 'stairGlass', 'upper1', 'upper2']) mv4.probeTree(ctx.cutaway.groups[g]);   // JS props share the baked rooms' light level
     ctx.devices = createDevices(ctx);
     sanitizeTextures(scene);
     setProgress(0.95, 'Poslední úpravy…');

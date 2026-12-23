@@ -1,0 +1,130 @@
+{
+ "r4_floor_tile": {
+  "source": "floor_tile_60x30_real.jpg",
+  "covers_m": [
+   1.2,
+   1.2
+  ],
+  "repeat_per_m": [
+   0.833333,
+   0.833333
+  ],
+  "avg_linear": [
+   0.5366,
+   0.4776,
+   0.4267
+  ]
+ },
+ "r4_facade": {
+  "source": "facade_plaster_real.jpg",
+  "covers_m": [
+   0.5,
+   0.5
+  ],
+  "repeat_per_m": [
+   2.0,
+   2.0
+  ],
+  "avg_linear": [
+   0.4661,
+   0.4077,
+   0.3755
+  ]
+ },
+ "r4_sandstone": {
+  "source": "sandstone_wall_real.jpg",
+  "covers_m": [
+   4.2,
+   2.0
+  ],
+  "repeat_per_m": [
+   0.238095,
+   0.5
+  ],
+  "avg_linear": [
+   0.7519,
+   0.639,
+   0.5271
+  ]
+ },
+ "r4_wpc": {
+  "source": "balcony_wpc_real.jpg",
+  "covers_m": [
+   0.84,
+   1.8
+  ],
+  "repeat_per_m": [
+   1.190476,
+   0.555556
+  ],
+  "avg_linear": [
+   0.7,
+   0.4108,
+   0.204
+  ]
+ },
+ "r4_block_paving": {
+  "source": "terrace_block_paving_real.jpg",
+  "covers_m": [
+   3.2,
+   2.6
+  ],
+  "repeat_per_m": [
+   0.3125,
+   0.384615
+  ],
+  "avg_linear": [
+   0.4041,
+   0.3581,
+   0.3167
+  ]
+ },
+ "r4_kulna_boards": {
+  "source": "kulna_boards_real.jpg",
+  "covers_m": [
+   1.24,
+   4.1
+  ],
+  "repeat_per_m": [
+   0.806452,
+   0.243902
+  ],
+  "avg_linear": [
+   0.0709,
+   0.0421,
+   0.0359
+  ]
+ },
+ "r4_kulna_roof": {
+  "source": "kulna_roof_sheet_real.jpg",
+  "covers_m": [
+   6.4,
+   4.0
+  ],
+  "repeat_per_m": [
+   0.15625,
+   0.25
+  ],
+  "avg_linear": [
+   0.3862,
+   0.2102,
+   0.1944
+  ]
+ },
+ "r4_walnut": {
+  "source": "walnut_veneer_real.jpg",
+  "covers_m": [
+   0.65,
+   0.7
+  ],
+  "repeat_per_m": [
+   1.538462,
+   1.428571
+  ],
+  "avg_linear": [
+   0.4817,
+   0.155,
+   0.0267
+  ]
+ }
+}

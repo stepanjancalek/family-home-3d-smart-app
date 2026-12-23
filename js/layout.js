@@ -17,12 +17,11 @@ export const KITCHEN = {
 // Floor-standing / blocking furniture per floor (person-height band). Wall-mounted pieces (TV, art, mirrors) are excluded.
 export const OBSTACLES = {
   '1NP': {
-    console_tv: [-5.45, -5.05, -4.80, -3.30],               // floating low console (Y 0.36..0.60)
+    console_tv: [-5.42, -5.05, -2.99, -1.70],               // floating low console, north of the chimney (scan: TV Z -2.95 .. -1.76)
     digital_piano: rc(-4.85, -4.00, 0.34, 1.34),
     piano_bench: rc(-4.32, -4.00, 0.32, 0.80),
-    corten_fireplace: [-5.48, -5.18, -3.15, -2.05],
-    fireplace_hearth: [-5.20, -4.90, -3.05, -2.15],
-    robot_dock: rc(-5.43, -1.82, 0.14, 0.24),
+    corten_fireplace: [-5.50, -5.12, -4.35, -3.15],         // chimney breast, flush insert: no hearth slab in front of it (scan: front Z -4.08 .. -3.12)
+    snake_plants_and_dock: [-5.42, -4.95, -5.21, -4.35],    // two sansevierias + white robot dock south of the chimney (IMG_5216 / 5247)
     sofa_main: rc(-1.925, -4.75, 1.95, 0.9),
     sofa_chaise: rc(-1.12, -3.35, 0.88, 1.95),
     coffee_table: rc(-2.55, -3.55, 0.96, 0.96),
@@ -40,6 +39,9 @@ export const OBSTACLES = {
     vestibule_bench: [-1.79, -1.53, 3.30, 4.10],            // slim coat/shoe bench leaving >= 1.25 m clear vestibule walk path
   },
   '2NP': {
+    // kutloch (X -1.83..0.06, Z 1.47..6.01, floor Y 2.885): crawl-in room, reached through the opening in the lime wall, sill 1.36 m above the floor of kids' room 2
+    kutloch_cabinets: [-1.83, -1.47, 1.77, 5.90],
+    kutloch_mattress: [-1.45, 0.01, 4.24, 5.96],
     // mezzanine (X 0.05..2.38, Z -5.19..-1.00)
     void_edge_s: [-1.0, 0.0, -5.35, -4.40],                 // open stairwell edge either side of the landing opening
     void_edge_n: [-1.0, 0.0, -3.50, -0.95],
@@ -75,6 +77,23 @@ export const OBSTACLES = {
     kids1_chair: rc(4.52, 4.88, 0.50, 0.50),
     kids1_regal: [2.865, 3.40, 3.88, 5.43],
   },
+  // basement storey, LiDAR registered (audit/round4_lidar_registration.json, measurements.basement_1pp)
+  '1PP': {
+    car: [3.49, 5.35, 2.70, 6.74],
+    firewood_pit: [0.53, 1.75, 2.00, 5.20],                 // sunken boiler pit (floor Y -1.67) with buffer tank, boiler and firewood
+    boiler_cylinder: [1.27, 1.88, 2.95, 3.53],
+    bikes: [0.72, 2.60, 5.95, 6.70],
+    laundry_table_tennis: [1.15, 3.89, -4.19, -2.65],
+    laundry_tub: [4.70, 5.45, -4.33, -2.61],
+    laundry_washer: [4.80, 5.44, -2.51, -1.89],
+    laundry_dryer: [3.71, 4.33, -1.71, -1.06],
+    laundry_wardrobe: [4.62, 5.44, -5.07, -4.45],
+    laundry_chests: [0.95, 2.95, -5.09, -4.62],
+    laundry_shelf: [2.93, 3.26, -1.39, -1.06],
+    laundry_pine_cabinet: [0.24, 0.90, -1.73, -1.21],
+    wardrobe_row: [2.95, 5.42, 0.85, 1.50],
+    wardrobe_coats: [3.30, 5.00, -0.63, -0.27],
+  },
 };
 
 // Circulation probes: [label, floor, [ax, az], [bx, bz]] — the widest path A->B must be >= 0.80 m everywhere.
@@ -86,8 +105,23 @@ export const PASSAGES = [
   ['Master bedroom: hall door -> bed north side', '2NP', [3.12, -1.40], [4.00, -2.35]],
   ['Kids room 2: door on the stair landing -> between bed and desk -> balcony door', '2NP', [2.27, 1.95], [1.50, 5.45]],
   ['Kids room 1: door -> between bed and regal -> balcony door', '2NP', [3.27, 2.00], [3.95, 5.40]],
+  ['Basement: landing door -> along the table -> garden door', '1PP', [2.33, -1.40], [3.84, -4.85]],
+  ['Basement: wardrobe room door -> window', '1PP', [3.10, -0.10], [4.95, 0.20]],
+  ['Basement: boiler room walkway -> passage to the garage', '1PP', [2.38, 2.20], [2.42, 5.60]],
   ['Gallery: stair landing -> piano stool', '2NP', [0.30, -3.95], [0.90, -3.45]],
 ];
+
+// Finished floor levels of the split-level house and the garden buildings (metres, house frame)
+export const LEVELS = {
+  '1NP': 0.0, '2NP': 1.5, kutloch: 2.885, garage: -1.116, boiler: -1.114, boilerPit: -1.67, landing: -1.085, wardrobe: -1.048, laundry: -1.03,
+  cellarLower: 0.382, cellarUpper: 2.71, lowerPatio: [0.37, 0.50], upperTerrace: 2.60, firepitHearth: 3.004, kulna: 0.78,
+};
+// Plan footprints of the new parts ([x0, x1, z0, z1] or polygons), same source
+export const BUILDINGS = {
+  basement: [-0.12, 6.029, -5.726, 5.99], garageBlock: [0.086, 6.27, 5.45, 7.646], kutloch: [-1.828, 0.058, 1.474, 6.009],
+  cellar: { rect: [1.29, 5.57, -25.36, -21.19], pivot: [3.43, -23.27], yaw: 0.06 },
+  kulna: [[-12.64, -14.93], [-16.36, -14.45], [-17.10, -19.52], [-13.38, -20.00]], well: [4.24, -19.21], firepit: [-1.35, -25.05],
+};
 
 // Stair clear widths are measured from the build script treads/steps; the minimum walkable width is checked there.
 export const MIN_CLEAR = 0.80;

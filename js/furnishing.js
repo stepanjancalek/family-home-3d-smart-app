@@ -130,7 +130,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const art = (parent, wall) => { const S = new Static(); artSets.push({ S, parent, wall, mesh: null }); return S; };
   const sideGroup = (floor, side) => () => { const e = cutaway.sides.find((q) => q.floor === floor && q.side === side); return e && e.group; };
   const UP1 = G.upper1, UP2 = G.upper2;      // ceiling-mounted fittings: hidden together with the ceiling in the dioramas
-  const A1S = art(F1, sideGroup('f1', 'back')), A1P = art(F1, () => F1.getObjectByName('Part1')), A1SP = art(G.spine, () => G.spine);
+  const A1S = art(F1, sideGroup('f1', 'back')), A1P = art(F1, () => F1.getObjectByName('Part1')), A1SP = art(G.spine, () => G.spine), A1SN = art(G.spine, () => G.spine), A1K = art(F1, () => F1.getObjectByName('Part1'));
   const A2P = art(F2, () => F2.getObjectByName('Part2')), A2E = art(F2, sideGroup('f2', 'east')), A2S = art(F2, sideGroup('f2', 'back'));
   const Y_GAR = -1.20;
   P.leaf2 = std({ color: 0x5e9a44, roughness: 0.8 });
@@ -156,29 +156,10 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   P.redLounge = std({ color: 0xb3141b, roughness: 0.34 });                                    // glossy red upholstery of the VÁŽKA chaise
   P.tubInner = std({ color: 0xe2e2df, roughness: 0.2 });
 
-  const forestTex = util.makeCanvasTexture(cv(256, 340, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c9dcc0'); gr.addColorStop(1, '#4f7a46'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    const r = rng(77);
-    for (let i = 0; i < 26; i++) { const x = r() * w, y = h * (0.35 + r() * 0.6), s = 30 + r() * 50; g.fillStyle = `rgba(${20 + r() * 30},${70 + r() * 60},${30 + r() * 30},0.85)`; g.beginPath(); g.moveTo(x, y - s * 1.4); g.lineTo(x - s * 0.5, y); g.lineTo(x + s * 0.5, y); g.fill(); }
-  }));
   const portraitTex = util.makeCanvasTexture(cv(256, 340, (g, w, h) => {
     g.fillStyle = '#d9d9d6'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a2a2a';
     g.beginPath(); g.ellipse(w / 2, h * 0.38, 52, 68, 0, 0, PI * 2); g.fill(); g.fillRect(w / 2 - 20, h * 0.5, 40, 40);
     g.beginPath(); g.moveTo(w * 0.12, h); g.quadraticCurveTo(w / 2, h * 0.5, w * 0.88, h); g.fill();
-  }));
-  // ref_20: a glowing sandstone arch in front of blue, hazy ridges
-  const archTex = util.makeCanvasTexture(cv(768, 272, (g, w, h) => {
-    const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#9db7c4'); sky.addColorStop(0.55, '#d6d3c6'); sky.addColorStop(1, '#6f8792'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
-    const r = rng(20);
-    for (let k = 0; k < 5; k++) {   // ridges, paler with distance
-      const y0 = h * (0.52 + k * 0.10), l = 172 - k * 20; g.fillStyle = `rgb(${l - 34},${l - 8},${l + 8})`; g.beginPath(); g.moveTo(0, h);
-      for (let x = 0; x <= w; x += 24) g.lineTo(x, y0 + Math.sin(x * 0.013 * (k + 1) + k * 2.1) * 10 + (r() - 0.5) * 16); g.lineTo(w, h); g.fill();
-    }
-    const rock = g.createLinearGradient(0, 0, 0, h * 0.75); rock.addColorStop(0, '#8d9296'); rock.addColorStop(0.45, '#a88f80'); rock.addColorStop(0.75, '#d79a6c'); rock.addColorStop(1, '#86857f'); g.fillStyle = rock;
-    g.beginPath(); g.moveTo(0, h * 0.12); g.bezierCurveTo(w * 0.25, -h * 0.10, w * 0.62, -h * 0.05, w * 0.86, h * 0.20); g.bezierCurveTo(w * 0.93, h * 0.42, w * 0.95, h * 0.70, w * 0.97, h);
-    g.lineTo(w * 0.80, h); g.bezierCurveTo(w * 0.80, h * 0.66, w * 0.72, h * 0.44, w * 0.55, h * 0.36); g.bezierCurveTo(w * 0.36, h * 0.28, w * 0.16, h * 0.34, w * 0.05, h * 0.58); g.lineTo(0, h * 0.66); g.fill();
-    for (let i = 0; i < 160; i++) { g.globalAlpha = 0.05 + r() * 0.10; g.strokeStyle = r() < 0.5 ? '#5f6f78' : '#e6cdb2'; g.lineWidth = 1 + r() * 3; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 30, y - 6 + r() * 12, x + 50 + r() * 50, y + (r() - 0.5) * 16); g.stroke(); }
-    g.globalAlpha = 1;
   }));
   // ref_24: soft concentric print above the desk of kids' room 2
   const printTex = util.makeCanvasTexture(cv(256, 340, (g, w, h) => {
@@ -188,7 +169,11 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   P.canvasEdge = std({ color: 0x8b99a0, roughness: 0.9 });
   P.frameSilver = std({ color: 0xb9b6b0, roughness: 0.45, metalness: 0.4 });
   const artMat = (tex) => std({ map: tex, roughness: 0.8 });
-  const artGrey = artMat(artTex(3, false)), artLarge = artMat(artTex(19, true)), artForest = artMat(forestTex), artPortrait = artMat(portraitTex), artArch = artMat(archTex), artPrint = artMat(printTex);
+  // real pictures of the house (crops of Stepan's photos)
+  const photoArt = async (file, tint = 0.82) => { const t = await new THREE.TextureLoader().loadAsync('textures/custom/' + file); t.colorSpace = THREE.SRGBColorSpace; util.sanitizeTexture(t); const m = artMat(t); m.color.setScalar(tint); return m; };
+  const [artMaster, artAbstract, artRainbow, artCrystal, artFern, artThyme, artWc] = await Promise.all(['master_painting_real.jpg', 'stair_abstract_real.jpg', 'stair_print_rainbow_real.jpg', 'stair_print_crystal_real.jpg', 'hall_fern_photo_real.jpg', 'kitchen_thyme_canvas_real.jpg', 'wc_landscape_real.jpg'].map((f) => photoArt(f)));
+  P.frameOak = std({ color: 0xb98a52, roughness: 0.5 });
+  const artGrey = artMat(artTex(3, false)), artPortrait = artMat(portraitTex), artPrint = artMat(printTex);
 
   // wall-mounted frame: (x,y,z) = wall-surface point, ry = facing yaw (0:+z, PI/2:+x, PI:-z, -PI/2:-x)
   const framed = (S, mat, w, h, x, y, z, ry, frame = P.black) => {
@@ -233,7 +218,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   const emberGlow = glow(F1, -5.08, 0.70, -3.75, 0.9, 0xff6a20, 0.22); emberGlow.level = 0;
   // big black drum pendant over the lounge (r 0.38, Y 2.05)
   const livingEm = emissiveMat(0xffe2b0);
-  drum(F1, livingEm, -2.40, 2.05, -3.40, 0.38, 0.42, 3.3);
+  drum(F1, livingEm, -2.40, 2.05, -3.40, 0.38, 0.42, 3.72);
   // entry L-shaped linear ceiling light, aligned to the vestibule centre (Y 2.37)
   const entryEm = emissiveMat(0xfff0d8);
   for (const [w, d, x, z] of [[0.08, 1.5, -0.93, 4.20], [0.70, 0.08, -1.28, 4.99]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), entryEm); m.position.set(x, 2.355, z); UP1.add(m); }
@@ -245,7 +230,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   // oiled-oak table, woven placemats and 5 white shell chairs are sculpted Blender meshes (Dining_Table_*, Dining_Placemats, Dining_Chair*)
   await place('ceramic_vase_02', { x: -4.02, y: 0.77, z: 0.20, h: 0.32, parent: F1 });
   const dineEm = emissiveMat(0xffe2b0);
-  drum(F1, dineEm, -4.02, 2.08, -0.25, 0.22, 0.3, 3.0); drum(F1, dineEm, -4.02, 2.08, 0.65, 0.22, 0.3, 3.0);
+  drum(F1, dineEm, -4.02, 2.08, -0.25, 0.22, 0.3, 3.32); drum(F1, dineEm, -4.02, 2.08, 0.65, 0.22, 0.3, 3.32);
   fixture('dining', { emissive: [dineEm], glows: [glow(F1, -4.02, 1.9, -0.25, 0.9, 0xffc27a, 0.85), glow(F1, -4.02, 1.9, 0.65, 0.9, 0xffc27a, 0.85), pool(F1, -4.02, 0.04, 0.20, 2.4, 0xffb868, 0.5), ...sconceGlows] });
 
   // ---------------------------------------------------------------- 1NP · KITCHEN — ref_28: everything on the WEST counter, ZERO items in the 1.30 m walking aisle
@@ -260,8 +245,11 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   // shoe bench + knit cushion under the coat niche: Blender (Vestibule_Bench*)
   for (const z of [3.3, 3.6, 3.9]) S1.box(0.10, 0.03, 0.03, P.brass, -1.775, 1.62, z);
   S1.plane(0.9, 0.55, P.charcoal, -0.90, 0.012, 5.10);                                                          // dark doormat inside the front door
-  framed(A1P, artForest, 0.8, 1.0, -2.30, 1.45, 2.88, PI);                                                       // green forest painting on the cream hall wall (faces the Great Room)
-  framed(A1SP, artLarge, 1.3, 1.0, 0.90, 2.35, -0.93, 0);
+  framed(A1P, artFern, 0.90, 0.60, -2.30, 1.55, 2.88, PI);                                                       // fern photograph, thin black frame, on the cream hall wall (IMG_5202)
+  framed(A1K, artThyme, 0.30, 0.40, -3.12, 1.62, 5.46, -PI / 2, P.white);                                        // thyme canvas beside the kitchen window (IMG_5186)
+  framed(A1P, artWc, 0.40, 0.27, -2.28, 1.62, 4.41, 0, P.frameOak);                                              // sepia landscape above the basin of the guest WC (IMG_5192)
+  framed(A1SP, artAbstract, 0.96, 1.20, 0.95, 2.45, -0.94, 0, P.frameOak);                                       // big abstract at the stairs (IMG_5232)
+  framed(A1SN, artRainbow, 0.30, 0.42, 1.52, 3.08, 1.50, PI, P.white); framed(A1SN, artCrystal, 0.70, 0.50, 0.78, 2.98, 1.50, PI, P.frameOak);   // two prints on the opposite stair wall (IMG_5236)
 
   // ---------------------------------------------------------------- 2NP · MEZZANINE (X 0..2.4, Z -5.2..-1.0)
   framed(A2S, artPortrait, 0.7, 0.95, 0.95, 2.95, -5.19, 0);                                                    // B&W portrait on the deep-red SOUTH accent wall
@@ -287,7 +275,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   }
   fixture('master', { emissive: phMats, glows: phGlows });
   // blue-grey canyon landscape (sandstone arch over hazy mountains, ref_20) above the headboard on the East wall
-  framed(A2E, artArch, 1.7, 0.60, 5.485, Y_2NP + 1.62, -3.45, -PI / 2, P.canvasEdge);
+  framed(A2E, artMaster, 1.65, 0.55, 5.485, Y_2NP + 1.62, -3.45, -PI / 2, P.canvasEdge);                          // the real canyon panorama (photo_16)
   // flush built-in sliding wardrobe: Blender (Master_Wardrobe_*), recessed into the partition
   // braided ficus in a tall white tapered pot in the corner between the wardrobe wall and the balcony door (ref_20)
   lathePot(S2, 0.15, 0.10, 0.50, P.potWhite, 2.73, Y_2NP, -5.03);
@@ -312,17 +300,26 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   // ---------------------------------------------------------------- BALCONY (Z 5.85..7.85, Y 1.50)
   // teak loungers with linen cushions + side table: Blender (Balc_Lounger_W/E_*, Balc_SideTable)
   await place('potted_plant_01', { x: 0.38, y: Y_2NP, z: 6.28, h: 0.9, parent: BAL });
-  SB.box(0.04, 0.3, 0.04, P.black, 2.7, Y_2NP + 1.25, 5.92);
+  SB.box(0.04, 0.3, 0.04, P.black, 2.7, Y_2NP + 1.25, 6.01);
   const lantMat = emissiveMat(0xffd9a0);
-  { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.28, 8), lantMat); l.position.set(2.7, Y_2NP + 1.1, 6.0); BAL.add(l); const cap = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.09, 8), P.black); cap.position.set(2.7, Y_2NP + 1.29, 6.0); BAL.add(cap); }
+  { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.28, 8), lantMat); l.position.set(2.7, Y_2NP + 1.1, 6.10); BAL.add(l); const cap = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.09, 8), P.black); cap.position.set(2.7, Y_2NP + 1.29, 6.10); BAL.add(cap); }
   fixture('balcony', { emissive: [lantMat], glows: [glow(BAL, 2.7, Y_2NP + 1.1, 6.0, 1.6, 0xffc27a, 0.9), pool(BAL, 2.3, Y_2NP + 0.04, 6.7, 2.2, 0xffb868, 0.35)] });
 
-  // ---------------------------------------------------------------- 0NP · GARAGE (Y -1.20) + PANTRY
-  // silver city hatchback (ref_15) + pantry shelving are sculpted Blender meshes in family_home.glb (Garage_Car_*, Garage_Pantry_Shelves_*)
-  const garMat = emissiveMat(0xf2f6ff);
-  for (const gz of [0.0, 3.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.025, 1.6), garMat); p.position.set(2.85, -0.22, gz); UP1.add(p); }
-  const pp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 2.4), garMat); pp.position.set(2.85, -0.22, -3.1); UP1.add(pp);
-  fixture('garage', { emissive: [garMat], glows: [glow(GAR, 3.40, -0.5, 0.0, 2.6, 0xe8f0ff, 0.6), glow(GAR, 3.40, -0.5, 3.2, 2.6, 0xe8f0ff, 0.6), pool(GAR, 3.40, Y_GAR + 0.02, 1.8, 3.6, 0xe8f0ff, 0.28), pool(GAR, 3.40, Y_GAR + 0.02, -3.1, 2.4, 0xe8f0ff, 0.22)], color: 0xf2f6ff });
+  // ---------------------------------------------------------------- 1PP · garage, laundry, boiler room, wardrobe room (levels from the LiDAR registration)
+  // car, machines, table tennis, boiler ... are Blender meshes (v5_car.py / v7_rooms.py). Ceiling lamps hang under the slab: visible only with the closed storey.
+  const ceilLamp = (parent, mat, x, y, z, w, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), mat); m.position.set(x, y, z); parent.add(m); };
+  const bulb = (parent, mat, x, y, z, r = 0.13) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 10, 0, PI * 2, PI / 2, PI / 2).scale(1, 0.55, 1), mat); m.position.set(x, y, z); parent.add(m); };
+  const garMat = emissiveMat(0xf2f6ff), launMat = emissiveMat(0xfff0dc), boilMat = emissiveMat(0xffe2b8), kutMat = emissiveMat(0xffeccc), skMat = emissiveMat(0xffe2b8);
+  ceilLamp(G.garRoof, garMat, 4.36, 1.06, 2.3, 1.2, 0.12);
+  bulb(G.upper2, launMat, 2.75, 1.36, -3.2); bulb(G.upper2, boilMat, 1.95, 1.36, 4.4); bulb(G.upper2, boilMat, 4.1, 1.36, 0.2);
+  fixture('garage', { emissive: [garMat], glows: [glow(GAR, 4.36, 0.7, 2.6, 2.2, 0xe8f0ff, 0.45), pool(GAR, 4.36, -1.095, 4.4, 3.4, 0xe8f0ff, 0.28)], color: 0xe8f0ff });
+  fixture('laundry', { emissive: [launMat], glows: [glow(GAR, 2.75, 0.9, -3.2, 1.8, 0xfff0dc, 0.40), pool(GAR, 2.75, -1.01, -3.1, 3.0, 0xffe6c4, 0.26), pool(GAR, 4.1, -1.03, 0.2, 1.4, 0xffe2b8, 0.24)], color: 0xfff0dc });
+  fixture('boiler', { emissive: [boilMat], glows: [glow(GAR, 1.95, 0.9, 4.4, 1.6, 0xffe2b8, 0.40), pool(GAR, 2.2, -1.095, 4.4, 1.8, 0xffb868, 0.28)], color: 0xffe2b8 });
+  // kutloch: the white wedge lamp on the passage wall (Blender Kutloch_SlidingPanel); cellar: bulkhead lamps
+  ceilLamp(G.kut, kutMat, 0.012, 3.858, 2.11, 0.06, 0.22);
+  fixture('kutloch', { emissive: [kutMat], glows: [glow(G.kut, -0.05, 3.86, 2.11, 1.2, 0xffe2b8, 0.45), pool(G.kut, -0.55, 2.895, 3.0, 1.5, 0xffd9a0, 0.26)], color: 0xffeccc });
+  bulb(G.sk, skMat, 3.45, 2.372, -22.1); bulb(G.sk, skMat, 4.3, 2.372, -23.9); bulb(G.sk, skMat, 2.45, 2.372, -23.9);
+  fixture('sklep', { emissive: [skMat], glows: [glow(G.sk, 3.45, 2.2, -22.1, 1.3, 0xffd9a0, 0.6), glow(G.sk, 3.45, 4.5, -23.0, 1.8, 0xffe2b8, 0.35), pool(G.sk, 3.45, 0.40, -22.1, 1.6, 0xffb868, 0.3), pool(G.sk, 3.45, 2.73, -23.0, 2.2, 0xffe2b8, 0.26)], color: 0xffe2b8 });
 
   // ---------------------------------------------------------------- EXTERIOR · west covered patio (Y -0.04): dining set, grill fire, strings, heat pump
   const SE = new Static();
@@ -349,7 +346,7 @@ export async function buildFurnishing(ctx, onProgress = () => {}) {
   fx.strings.setLevel(0);
 
   // Wallachian AC / heat pump: outdoor unit east of the house
-  const hp = new THREE.Group(); hp.position.set(6.3, ctx.groundY(6.3, -3.0) + 0.03, -3.0); EXT.add(hp);
+  const hp = new THREE.Group(); hp.position.set(6.34, ctx.groundY(6.34, -3.0) + 0.05, -3.0); EXT.add(hp);
   const hpBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.75, 0.95), P.white); hpBody.position.y = 0.4; hp.add(hpBody);
   const hpBase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 1.05), P.stone); hpBase.position.y = 0.025; hp.add(hpBase);
   const fanGroup = new THREE.Group(); fanGroup.position.set(0.21, 0.42, 0); hp.add(fanGroup);
