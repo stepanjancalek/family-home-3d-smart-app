@@ -1,27 +1,19 @@
 {
- "tone_curve": "value = 1 - exp(-s * E), then sRGB-encoded; display-linear radiance = albedo * E",
+ "placeholder": true,
+ "note": "not baked yet: run  blender -b --python bake_lightmaps_v4.py -- bake",
  "s": 0.8,
- "gain": {
-  "day": 0.66,
-  "dusk": 1.95
- },
- "white_balance": {
-  "day": [
-   0.97,
-   1.0,
-   1.06
-  ],
-  "dusk": [
-   0.8,
-   1.14,
-   2.6
-  ]
- },
  "uv_channel": 1,
  "uv_name": "UVMap_Light",
  "res": {
   "day": 2048,
   "dusk": 1024
+ },
+ "hybrid": {
+  "direct_sun_baked": false,
+  "direct_lamps_baked": false,
+  "day": "sky + AO + fill + mean sun bounce",
+  "dusk": "twilight sky + AO + bounce of the default-on circuits",
+  "shader": "albedo * (E + live DirectionalLight * shadow + live lamps)"
  },
  "atlases": [
   "1np",
@@ -40,351 +32,48 @@
   "est"
  ],
  "lm_colorspace": "sRGB",
- "sun_elevation_deg": 28.0,
- "sun_rotation_deg": -53.0,
- "timings": {
-  "prepare": 25.0,
-  "worker_day_1np+furn": 96.0,
-  "worker_day_2np": 77.8,
-  "worker_day_1pp": 32.1,
-  "worker_dusk_1np+2np+furn+1pp": 19.9,
-  "worker_day_ext": 45.3,
-  "worker_day_est": 29.1,
-  "worker_dusk_ext+est": 10.3,
-  "total_bake": 310.5
- },
  "uv2": {
   "1np": {
    "in_0_1": true,
-   "uv_min": 0.00673773093149066,
-   "uv_max": 0.9932621717453003,
+   "uv_min": 0.006752482149749994,
+   "uv_max": 0.9932475090026855,
    "overlap_texels_at_1024": 0,
-   "coverage": 0.4621
+   "coverage": 0.4278
   },
   "2np": {
    "in_0_1": true,
-   "uv_min": 0.007025655824691057,
-   "uv_max": 0.9929742813110352,
+   "uv_min": 0.007102650124579668,
+   "uv_max": 0.9928973317146301,
    "overlap_texels_at_1024": 0,
-   "coverage": 0.3408
+   "coverage": 0.2913
   },
   "furn": {
    "in_0_1": true,
-   "uv_min": 0.003588032443076372,
-   "uv_max": 0.996411919593811,
-   "overlap_texels_at_1024": 16,
-   "coverage": 0.1853
+   "uv_min": 0.003472693730145693,
+   "uv_max": 0.9965272545814514,
+   "overlap_texels_at_1024": 0,
+   "coverage": 0.1342
   },
   "ext": {
    "in_0_1": true,
-   "uv_min": 0.004990672692656517,
-   "uv_max": 0.9950093030929565,
+   "uv_min": 0.004639154300093651,
+   "uv_max": 0.995360791683197,
    "overlap_texels_at_1024": 0,
-   "coverage": 0.3643
+   "coverage": 0.284
   },
   "1pp": {
    "in_0_1": true,
-   "uv_min": 0.004978319630026817,
-   "uv_max": 0.9950215816497803,
+   "uv_min": 0.004530978389084339,
+   "uv_max": 0.9954689741134644,
    "overlap_texels_at_1024": 0,
-   "coverage": 0.2152
+   "coverage": 0.1377
   },
   "est": {
    "in_0_1": true,
-   "uv_min": 0.004194527864456177,
-   "uv_max": 0.9958055019378662,
-   "overlap_texels_at_1024": 203,
-   "coverage": 0.229
-  }
- },
- "stats": {
-  "lm_1np": {
-   "bake_s": 53.8,
-   "spp": 32,
-   "coverage": 0.464,
-   "size": [
-    2048,
-    2048
-   ],
-   "mean": 0.31,
-   "std": 0.2455,
-   "min": 0.0,
-   "max": 0.9582,
-   "frac_black(<0.02)": 0.2523,
-   "frac_white(>0.98)": 0.0,
-   "kb": 631.1,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.005,
-    "p50": 0.179,
-    "p75": 0.344,
-    "p95": 0.75,
-    "p99": 1.55
-   }
-  },
-  "lm_2np": {
-   "bake_s": 74.4,
-   "spp": 32,
-   "coverage": 0.34,
-   "size": [
-    2048,
-    2048
-   ],
-   "mean": 0.4063,
-   "std": 0.2395,
-   "min": 0.0,
-   "max": 0.9451,
-   "frac_black(<0.02)": 0.1351,
-   "frac_white(>0.98)": 0.0,
-   "kb": 725.4,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.065,
-    "p50": 0.248,
-    "p75": 0.478,
-    "p95": 0.97,
-    "p99": 1.308
-   }
-  },
-  "lm_furn": {
-   "bake_s": 39.0,
-   "spp": 32,
-   "coverage": 0.185,
-   "size": [
-    2048,
-    2048
-   ],
-   "mean": 0.3452,
-   "std": 0.2528,
-   "min": 0.0,
-   "max": 0.9634,
-   "frac_black(<0.02)": 0.1902,
-   "frac_white(>0.98)": 0.0,
-   "kb": 901.6,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.09,
-    "p75": 0.43,
-    "p95": 0.98,
-    "p99": 1.543
-   }
-  },
-  "lm_ext": {
-   "bake_s": 41.6,
-   "spp": 32,
-   "coverage": 0.365,
-   "size": [
-    2048,
-    2048
-   ],
-   "mean": 0.4365,
-   "std": 0.2834,
-   "min": 0.0,
-   "max": 0.9908,
-   "frac_black(<0.02)": 0.1251,
-   "frac_white(>0.98)": 0.0,
-   "kb": 866.5,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.038,
-    "p50": 0.276,
-    "p75": 0.737,
-    "p95": 2.495,
-    "p99": 2.919
-   }
-  },
-  "lm_1pp": {
-   "bake_s": 28.7,
-   "spp": 32,
-   "coverage": 0.215,
-   "size": [
-    2048,
-    2048
-   ],
-   "mean": 0.304,
-   "std": 0.2181,
-   "min": 0.0,
-   "max": 0.9739,
-   "frac_black(<0.02)": 0.1954,
-   "frac_white(>0.98)": 0.0,
-   "kb": 932.5,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.003,
-    "p50": 0.059,
-    "p75": 0.212,
-    "p95": 0.531,
-    "p99": 1.103
-   }
-  },
-  "lm_est": {
-   "bake_s": 25.8,
-   "spp": 32,
-   "coverage": 0.229,
-   "size": [
-    2048,
-    2048
-   ],
-   "mean": 0.2471,
-   "std": 0.274,
-   "min": 0.0,
-   "max": 0.9817,
-   "frac_black(<0.02)": 0.3458,
-   "frac_white(>0.98)": 0.0,
-   "kb": 1038.0,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.003,
-    "p75": 0.161,
-    "p95": 1.756,
-    "p99": 2.461
-   }
-  },
-  "lmd_1np": {
-   "bake_s": 5.7,
-   "spp": 24,
-   "coverage": 0.462,
-   "size": [
-    1024,
-    1024
-   ],
-   "mean": 0.1528,
-   "std": 0.2126,
-   "min": 0.0,
-   "max": 0.9974,
-   "frac_black(<0.02)": 0.5456,
-   "frac_white(>0.98)": 0.0002,
-   "kb": 186.8,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.001,
-    "p75": 0.135,
-    "p95": 0.494,
-    "p99": 0.823
-   }
-  },
-  "lmd_2np": {
-   "bake_s": 3.7,
-   "spp": 24,
-   "coverage": 0.341,
-   "size": [
-    1024,
-    1024
-   ],
-   "mean": 0.1031,
-   "std": 0.1728,
-   "min": 0.0,
-   "max": 1.0,
-   "frac_black(<0.02)": 0.6414,
-   "frac_white(>0.98)": 0.0002,
-   "kb": 165.5,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.0,
-    "p75": 0.085,
-    "p95": 0.362,
-    "p99": 0.744
-   }
-  },
-  "lmd_furn": {
-   "bake_s": 4.2,
-   "spp": 24,
-   "coverage": 0.185,
-   "size": [
-    1024,
-    1024
-   ],
-   "mean": 0.2025,
-   "std": 0.2119,
-   "min": 0.0,
-   "max": 1.0,
-   "frac_black(<0.02)": 0.3546,
-   "frac_white(>0.98)": 0.0001,
-   "kb": 383.0,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.001,
-    "p75": 0.089,
-    "p95": 0.514,
-    "p99": 1.083
-   }
-  },
-  "lmd_ext": {
-   "bake_s": 4.8,
-   "spp": 24,
-   "coverage": 0.364,
-   "size": [
-    1024,
-    1024
-   ],
-   "mean": 0.256,
-   "std": 0.2538,
-   "min": 0.0,
-   "max": 1.0,
-   "frac_black(<0.02)": 0.3447,
-   "frac_white(>0.98)": 0.0003,
-   "kb": 297.0,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.015,
-    "p75": 0.387,
-    "p95": 0.697,
-    "p99": 0.738
-   }
-  },
-  "lmd_1pp": {
-   "bake_s": 2.8,
-   "spp": 24,
-   "coverage": 0.215,
-   "size": [
-    1024,
-    1024
-   ],
-   "mean": 0.1262,
-   "std": 0.1725,
-   "min": 0.0,
-   "max": 0.9346,
-   "frac_black(<0.02)": 0.4959,
-   "frac_white(>0.98)": 0.0,
-   "kb": 279.4,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.0,
-    "p75": 0.028,
-    "p95": 0.338,
-    "p99": 0.499
-   }
-  },
-  "lmd_est": {
-   "bake_s": 2.3,
-   "spp": 24,
-   "coverage": 0.228,
-   "size": [
-    1024,
-    1024
-   ],
-   "mean": 0.2212,
-   "std": 0.2254,
-   "min": 0.0,
-   "max": 0.9163,
-   "frac_black(<0.02)": 0.3249,
-   "frac_white(>0.98)": 0.0,
-   "kb": 368.6,
-   "E_percentiles": {
-    "p5": 0.0,
-    "p25": 0.0,
-    "p50": 0.002,
-    "p75": 0.121,
-    "p95": 0.525,
-    "p99": 0.75
-   }
+   "uv_min": 0.004129535984247923,
+   "uv_max": 0.9958704710006714,
+   "overlap_texels_at_1024": 0,
+   "coverage": 0.2013
   }
  }
 }

@@ -1,0 +1,222 @@
+{
+  "_color_specs": {
+    "kitchen_upper_cabinet": {
+      "source": "detail_01.jpg",
+      "srgb_rgb": [
+        235,
+        230,
+        221
+      ],
+      "hex": "#ebe6dd",
+      "roughness": 0.34,
+      "metalness": 0.0,
+      "note": "Daylight-calibrated smooth matte warm-ivory/off-white handleless doors (roughness 0.32, 2mm shadow gaps, ZERO smudge)."
+    },
+    "kitchen_green_lacobel_glass": {
+      "source": "detail_01.jpg",
+      "srgb_rgb": [
+        112,
+        193,
+        97
+      ],
+      "hex": "#70c161",
+      "roughness": 0.04,
+      "metalness": 0.05,
+      "clearcoat": 1.0,
+      "clearcoatRoughness": 0.03,
+      "note": "Vivid glossy lime-green back-painted Lacobel glass backsplash."
+    },
+    "kitchen_lower_handle_profile": {
+      "source": "detail_05.jpg",
+      "srgb_rgb": [
+        205,
+        208,
+        212
+      ],
+      "hex": "#cdd0d4",
+      "roughness": 0.24,
+      "metalness": 0.88,
+      "note": "Full-width brushed anodized aluminum integrated J/L-channel recessed top-edge handle (28mm tall lip, 18mm recessed dark shadow groove above wood face)."
+    }
+  },
+  "art_rainbow_arch_real.jpg": {
+    "source": "detail_02.jpg",
+    "kind": "artwork",
+    "size_px": [
+      640,
+      880
+    ],
+    "covers_m": [
+      0.32,
+      0.44
+    ],
+    "median_rgb": [
+      125,
+      94,
+      101
+    ],
+    "median_hex": "#7d5e65",
+    "kb": 72,
+    "note": "Navy/terracotta geometric rainbow arch print in thin white frame (replaces low-res stair_print_rainbow_real.jpg)."
+  },
+  "art_diamond_real.jpg": {
+    "source": "detail_02.jpg",
+    "kind": "artwork",
+    "size_px": [
+      960,
+      760
+    ],
+    "covers_m": [
+      0.7,
+      0.54
+    ],
+    "median_rgb": [
+      185,
+      164,
+      187
+    ],
+    "median_hex": "#b9a4bb",
+    "kb": 75,
+    "note": "Purple/pink/magenta geometric faceted diamond print in oak frame (replaces stair_print_crystal_real.jpg)."
+  },
+  "art_vertical_abstract_real.jpg": {
+    "source": "detail_03.jpg",
+    "kind": "artwork",
+    "size_px": [
+      900,
+      1180
+    ],
+    "covers_m": [
+      0.8,
+      1.05
+    ],
+    "median_rgb": [
+      218,
+      193,
+      174
+    ],
+    "median_hex": "#dac1ae",
+    "kb": 308,
+    "note": "Warm cream/ochre/charcoal vertical abstract canvas in thin natural oak frame (stairwell)."
+  },
+  "art_horizontal_grey_real.jpg": {
+    "source": "detail_04.jpg",
+    "kind": "artwork",
+    "size_px": [
+      1400,
+      760
+    ],
+    "covers_m": [
+      1.35,
+      0.72
+    ],
+    "median_rgb": [
+      162,
+      152,
+      145
+    ],
+    "median_hex": "#a29891",
+    "kb": 243,
+    "note": "Wide horizontal grey/taupe/ochre architectural abstract canvas in thin grey wood frame."
+  },
+  "kitchen_lower_wood_real.jpg": {
+    "source": "detail_05.jpg",
+    "kind": "tileable_wood",
+    "size_px": [
+      1024,
+      512
+    ],
+    "covers_m": [
+      0.9,
+      0.45
+    ],
+    "median_rgb": [
+      175,
+      97,
+      40
+    ],
+    "median_hex": "#af6128",
+    "kb": 73,
+    "note": "Warm horizontal-grain teak/oak kitchen lower cabinet veneer, shadow-free and seamless."
+  },
+  "dining_table_wood_real.jpg": {
+    "source": "detail_06.jpg",
+    "kind": "tileable_wood",
+    "size_px": [
+      1024,
+      512
+    ],
+    "covers_m": [
+      0.75,
+      0.38
+    ],
+    "median_rgb": [
+      226,
+      158,
+      94
+    ],
+    "median_hex": "#e29e5e",
+    "kb": 70,
+    "note": "Warm honey-amber straight-grain oak/beech dining table top wood, hotspot-removed and seamless."
+  },
+  "corten_chimney_real.jpg": {
+    "source": "corten_chimney_real_r4_bak.jpg (uniform flat-fielded)",
+    "kind": "tileable_tile",
+    "size_px": [
+      1024,
+      1024
+    ],
+    "covers_m": [
+      1.2,
+      1.2
+    ],
+    "median_rgb": [
+      175,
+      127,
+      89
+    ],
+    "median_hex": "#af7f59",
+    "kb": 176,
+    "note": "FIXED R5: Uniform warm rust-brown corten/ceramic fireplace tile texture with ZERO dark bottom tile gradient."
+  },
+  "kulna_boards_real.jpg": {
+    "source": "kulna_boards_real_r4_bak.jpg (clean right-half planks)",
+    "kind": "tileable_wood",
+    "size_px": [
+      1024,
+      1024
+    ],
+    "covers_m": [
+      1.2,
+      1.6
+    ],
+    "median_rgb": [
+      94,
+      75,
+      70
+    ],
+    "median_hex": "#5e4b46",
+    "kb": 77,
+    "note": "FIXED R5: Uniform weathered dark-brown vertical wooden kulna planks with ZERO black blotches or door hinges."
+  },
+  "walnut_door_clean_real.jpg": {
+    "source": "walnut_door_real.jpg (handleless crop)",
+    "kind": "tileable_wood",
+    "size_px": [
+      1024,
+      2048
+    ],
+    "covers_m": [
+      0.8,
+      1.97
+    ],
+    "median_rgb": [
+      149,
+      86,
+      38
+    ],
+    "median_hex": "#955626",
+    "kb": 243,
+    "note": "FIXED R5: Clean handleless horizontal-grain walnut veneer so ALL interior doors share one identical 3D master leaf + identical 3D square steel handle."
+  }
+}
