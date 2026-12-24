@@ -2,7 +2,7 @@
 // reverses into the dock. Routes come from a 10 cm occupancy grid, so the robot never drives through furniture or walls.
 import * as THREE from 'three';
 import { OBSTACLES } from './layout.js';
-import { DOCK } from './handoff_r5.js';
+import { DOCK } from './handoff_r6.js';
 
 const C = 0.1, X0 = -5.5, Z0 = -5.3, NX = 56, NZ = 112, RADIUS = 0.19, LANE = 0.3, SPEED = 0.42;
 // floor area of the 1NP the robot reaches: great room, kitchen aisle, hall behind the glass door [x0, x1, z0, z1]
@@ -41,7 +41,7 @@ export function createVacuum(ctx, body) {
   // cleaned lanes: a faint fresh strip on the floor behind the robot
   const MAXS = 1600, tp = new Float32Array(MAXS * 12), tg = new THREE.BufferGeometry(), ti = new Uint32Array(MAXS * 6); for (let i = 0; i < MAXS; i++) ti.set([0, 1, 2, 2, 1, 3].map((k) => k + i * 4), i * 6);
   tg.setAttribute('position', new THREE.BufferAttribute(tp, 3).setUsage(THREE.DynamicDrawUsage)); tg.setIndex(new THREE.BufferAttribute(ti, 1)); tg.setDrawRange(0, 0);
-  const trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); trail.frustumCulled = false; trail.name = 'VacuumTrail'; trail.renderOrder = 6; ctx.cutaway.groups.f1.add(trail);
+  const trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); trail.frustumCulled = false; trail.name = 'VacuumTrail'; trail.renderOrder = 6; ctx.cutaway.roomGroup(ctx.cutaway.groups.f1, 'living').add(trail);
   let segN = 0; const strip = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0) || 1, nx = (-(z1 - z0) / d) * 0.145, nz = ((x1 - x0) / d) * 0.145, o = (segN % MAXS) * 12, y = 0.021; tp.set([x0 - nx, y, z0 - nz, x0 + nx, y, z0 + nz, x1 - nx, y, z1 - nz, x1 + nx, y, z1 + nz], o); segN++; tg.attributes.position.needsUpdate = true; tg.setDrawRange(0, Math.min(segN, MAXS) * 6); };
 
   const S = { phase: 'docked', x: DOCK[0], z: DOCK[1], yaw: 0, area: 0, battery: 100, progress: 0, total: 1, wash: 0 };

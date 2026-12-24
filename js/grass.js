@@ -3,7 +3,7 @@
 // grown by a safety margin. placeGrass() is pure, so tools and tests can check it without a GPU.
 import * as THREE from 'three';
 import { terrainY, LIDAR_RECT } from './terrain.js';
-import { GRASS_EXCLUSION } from './handoff_r5.js';
+import { GRASS_EXCLUSION } from './handoff_r6.js';
 import { BUILDINGS } from './layout.js';
 
 export const CELL = 0.1, MARGIN = 0.16;                       // m; the margin is larger than a tuft (radius 0.06 + blade lean 0.05)
@@ -91,7 +91,7 @@ export function createGrass({ cutaway, low = false }) {
       vec2 wd = vec2(0.86, 0.5) * wv * 0.013 * aTip * aTip * uWind; mat2 yawM = mat2(normalize(instanceMatrix[0].xz), normalize(instanceMatrix[2].xz)); transformed.xz += wd * yawM; transformed.y -= dot(wd, wd) * 4.0;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip, vHue, vFar; uniform float uWet;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
-      .replace('#include <map_fragment>', `vec3 base = mix(vec3(0.055, 0.100, 0.022), vec3(0.085, 0.120, 0.028), vHue), tipC = mix(vec3(0.150, 0.240, 0.050), vec3(0.250, 0.275, 0.080), vHue * vHue);
+      .replace('#include <map_fragment>', `vec3 base = mix(vec3(0.050, 0.068, 0.022), vec3(0.082, 0.090, 0.030), vHue), tipC = mix(vec3(0.120, 0.158, 0.046), vec3(0.225, 0.215, 0.080), vHue * vHue);
         diffuseColor.rgb = mix(base, tipC, clamp(vTip * 0.85 + 0.30 * vFar, 0.0, 1.0));`);
   };
   mat.customProgramCacheKey = () => 'lawn-blades-5';

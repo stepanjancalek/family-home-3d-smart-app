@@ -21,10 +21,10 @@ export function createSky({ scene, renderer }) {
   // ------------------------------------------------------------------ dome
   const sky = new Sky(); sky.scale.setScalar(300); sky.name = 'SkyDome'; sky.frustumCulled = false; sky.renderOrder = -10;
   const m = sky.material, U = m.uniforms;
-  Object.assign(U, { uNight: { value: 0 }, uGlow: { value: 0 }, uGlowCol: { value: new THREE.Color(0xff8648) }, uSunFlat: { value: new THREE.Vector3(0, 0, 1) }, uCloud: { value: 0.25 }, uSunCol: { value: new THREE.Color(1, 1, 1) } });
+  Object.assign(U, { uNight: { value: 0 }, uGlow: { value: 0 }, uGlowCol: { value: new THREE.Color(0xff8648) }, uSunFlat: { value: new THREE.Vector3(0, 0, 1) }, uCloud: { value: 0.25 }, uHaze: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) } });
   const tail = 'gl_FragColor = vec4( retColor, 1.0 );';
   if (!m.fragmentShader.includes(tail)) throw new Error('sky: shader marker not found');
-  m.fragmentShader = m.fragmentShader.replace('void main() {', `uniform float uNight, uGlow, uCloud; uniform vec3 uGlowCol, uSunFlat, uSunCol;
+  m.fragmentShader = m.fragmentShader.replace('void main() {', `uniform float uNight, uGlow, uCloud, uHaze; uniform vec3 uGlowCol, uSunFlat, uSunCol, uSunDir;
     float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
     float fbm(vec2 p){ return 0.52 * vn(p) + 0.27 * vn(p * 2.1 + 7.3) + 0.14 * vn(p * 4.3 + 3.1) + 0.07 * vn(p * 8.7); }
@@ -32,17 +32,20 @@ export function createSky({ scene, renderer }) {
     float h = direction.y, up01 = smoothstep(0.0, 0.7, h);
     vec3 c = retColor / (1.0 + 0.34 * max(retColor.r, max(retColor.g, retColor.b)));        // keep the horizon below the bloom threshold and off the ACES shoulder
     c = min(c * vec3(0.82, 0.9, 1.02), vec3(0.92));
-    vec3 nightC = mix(vec3(0.030, 0.040, 0.078), vec3(0.006, 0.010, 0.026), up01);
+    vec3 nightC = mix(vec3(0.030, 0.052, 0.105), vec3(0.006, 0.014, 0.040), smoothstep(0.0, 0.55, h));
     c = mix(c, nightC, uNight);
     vec2 dh = normalize(direction.xz + 1e-5); float az = dot(dh, uSunFlat.xz) * 0.5 + 0.5, band = exp(-max(h, 0.0) * 6.5);
-    c += uGlow * uGlowCol * band * (0.06 + 0.50 * pow(az, 3.0));                              // afterglow over the set sun
-    c += uGlow * vec3(0.30, 0.17, 0.24) * 0.20 * exp(-abs(h - 0.13) * 9.0) * pow(1.0 - az, 2.0);  // belt of Venus opposite
+    c += uGlow * uGlowCol * band * (0.06 + 0.50 * pow(max(az, 0.0), 3.0));                              // afterglow over the set sun
+    c += uGlow * vec3(0.20, 0.17, 0.26) * 0.14 * exp(-abs(h - 0.13) * 9.0) * pow(max(1.0 - az, 0.0), 2.0);  // belt of Venus opposite
+    float sd = max(dot(direction, uSunDir), 0.0);
+    c = mix(c, vec3(0.80, 0.60, 0.40) * (0.75 + 0.55 * pow(az, 2.0)), uHaze * 0.80 * exp(-max(h, 0.0) * 3.4));                 // golden hour: cream and amber above the horizon
+    c += uSunCol * uHaze * (0.55 * pow(sd, 18.0) + 1.6 * pow(sd, 220.0) + 9.0 * smoothstep(0.99975, 0.99988, sd));
     if (h > 0.01) {
       vec2 q = direction.xz / (h + 0.16); float cl = smoothstep(0.62 - 0.42 * uCloud, 0.98 - 0.30 * uCloud, fbm(q * 1.15 + 4.0)) * smoothstep(0.01, 0.16, h) * (0.35 + 0.65 * uCloud);
-      vec3 cc = mix(vec3(0.80, 0.82, 0.85), uSunCol * 0.86, 0.35) * mix(1.0, 0.10, uNight) + uGlow * uGlowCol * 0.22 * pow(az, 2.0);
+      vec3 cc = mix(vec3(0.80, 0.82, 0.85), uSunCol * 0.86, 0.35) * mix(1.0, 0.10, uNight) + uGlow * uGlowCol * 0.22 * pow(max(az, 0.0), 2.0);
       c = mix(c, cc, cl * 0.8);
       vec2 sp = vec2(atan(direction.z, direction.x) * 60.0, asin(clamp(h, -1.0, 1.0)) * 60.0), id = floor(sp), fp = fract(sp) - 0.5; float r = h21(id);
-      c += vec3(0.85, 0.9, 1.0) * step(0.972, r) * smoothstep(0.16, 0.02, length(fp - 0.3 * (vec2(h21(id + 3.1), h21(id + 5.7)) - 0.5))) * (0.3 + 0.7 * h21(id + 9.2)) * uNight * uNight * (1.0 - cl) * smoothstep(0.04, 0.3, h);
+      c += vec3(0.85, 0.9, 1.0) * step(0.972, r) * smoothstep(0.085, 0.01, length(fp - 0.3 * (vec2(h21(id + 3.1), h21(id + 5.7)) - 0.5))) * (0.3 + 0.7 * h21(id + 9.2)) * uNight * uNight * (1.0 - cl) * smoothstep(0.04, 0.3, h);
     }
     gl_FragColor = vec4( c, 1.0 );`);
   scene.add(sky);
@@ -63,8 +66,8 @@ export function createSky({ scene, renderer }) {
   function set(e, cloud = 0.2) {
     U.turbidity.value = 2.2 + 5 * (1 - smooth(0, 18, e.el)); U.rayleigh.value = 1.1 + 1.5 * (1 - smooth(0, 16, e.el)); U.mieCoefficient.value = 0.0042; U.mieDirectionalG.value = 0.82;
     U.sunPosition.value.copy(e.dir).multiplyScalar(1000);
-    U.uNight.value = smooth(1, -8, e.el); U.uGlow.value = smooth(8, 0, e.el) * smooth(-13, -3, e.el); U.uCloud.value = cloud; U.uSunCol.value.copy(e.sun);
-    U.uSunFlat.value.set(e.dir.x, 0, e.dir.z).normalize();
+    U.uNight.value = smooth(1, -8, e.el); U.uGlow.value = smooth(8, 0, e.el) * smooth(-11, -2, e.el); U.uCloud.value = cloud; U.uSunCol.value.copy(e.sun);
+    U.uSunFlat.value.set(e.dir.x, 0, e.dir.z).normalize(); U.uHaze.value = e.haze; U.uSunDir.value.copy(e.dir);
   }
 
   // indoor reflections: a plain warm room with one tall window and a soft ceiling panel (no photographic studio, no softboxes in the glass)
@@ -88,7 +91,7 @@ export function createSky({ scene, renderer }) {
     for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; if (deep[a] && deep[a + 1] && deep[b] && deep[b + 1]) continue; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const h = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: grassTex || null, roughness: 1, side: THREE.DoubleSide })); if (grassTex) h.material.color.setScalar(2.1);
+    const h = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: grassTex || null, roughness: 1, side: THREE.DoubleSide })); if (grassTex) h.material.color.setRGB(1.5, 1.75, 3.2, THREE.LinearSRGBColorSpace);
     h.name = 'WallachianHills'; h.receiveShadow = false; h.frustumCulled = false; h.position.y = -0.04; return h;
   }
 
@@ -141,7 +144,7 @@ export function createSky({ scene, renderer }) {
     const f = new THREE.Mesh(g, mat); f.name = 'Forest'; f.frustumCulled = false; f.userData.trees = g.instanceCount; return f;
   }
   function light(e, fog) {
-    forestU.uAmb.value.copy(e.sky).multiplyScalar(0.52 * e.hemi); forestU.uSun.value.copy(e.sun).multiplyScalar(e.sunInt * 0.25); forestU.uSunDir.value.copy(e.lightDir);
+    forestU.uAmb.value.copy(e.sky).multiplyScalar(0.46 * e.hemi); forestU.uSun.value.copy(e.sun).multiplyScalar(e.sunInt * 0.25); forestU.uSunDir.value.copy(e.lightDir);
     forestU.uFog.value.copy(fog.color); forestU.uFogR.value.set(fog.near, fog.far);
   }
   return { sky, set, updateEnv, roomEnv, buildHills, buildForest, light, uniforms: U };

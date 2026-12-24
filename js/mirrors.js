@@ -2,7 +2,8 @@
 // shown, the camera is within 14 m and in front of the glass; otherwise the cheap metallic quad of the GLB stands in (zero cost outdoors).
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { MIRRORS } from './handoff_r5.js';
+import { MIRRORS } from './handoff_r6.js';
+import { LIGHT } from './materials.js';
 
 const SHADER = {
   name: 'PlanarMirror', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
@@ -45,10 +46,10 @@ export function createMirrors({ cutaway, low = false }) {
   }
   const v = new THREE.Vector3();
   function update(camera, enabled = true) {
-    frame++;
+    frame++; for (const m of items) { const q = m.quad.material; if (q.emissive) { q.emissive.setHex(0xdfe6ea); q.emissiveIntensity = cutaway.room ? 0.55 * LIGHT.uFocSide.value.g : 0; } }        // in the opened room a mirror would show the empty table: it takes a plain silver sheen
     for (const m of items) {
       v.subVectors(camera.position, m.c);
-      const on = enabled && cutaway.shown(m.parent) && v.length() < MAX_DIST && v.dot(m.n) > 0.01 && (!m.cut || m.cut.cur > m.c.y);
+      const on = enabled && cutaway.shown(m.parent) && cutaway.focus.visible(m.name) && !(cutaway.floor === '2NP' && m.floor === '1NP') && v.length() < (cutaway.room ? 0 : MAX_DIST) && v.dot(m.n) > 0.01 && (!m.cut || m.cut.cur > m.c.y || cutaway.room);
       if (on !== m.active) { m.active = on; m.r.visible = on; m.quad.visible = !on; }
     }
   }

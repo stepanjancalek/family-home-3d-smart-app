@@ -1,24 +1,15 @@
 // studio.js — Studio Diorama mode (both floors / 1NP / 2NP / Garage): warm taupe table, crisp sun shadow + tight contact shadow, bevelled walnut plinth.
 import * as THREE from 'three';
-import { LIGHT } from './materials_v4.js';
+import { LIGHT } from './materials.js';
+import { ungrade } from './post.js';
 import { isOutdoor } from './cutaway.js';
 
-// --- Exact inverse of three's ACESFilmicToneMapping: display-linear target -> scene value, so backdrop and section caps land on their hex at any exposure ---
-const inv3 = (m) => { const [a, b, c, d, e, f, g, h, i] = m, D = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g); return [(e * i - f * h) / D, (c * h - b * i) / D, (b * f - c * e) / D, (f * g - d * i) / D, (a * i - c * g) / D, (c * d - a * f) / D, (d * h - e * g) / D, (b * g - a * h) / D, (a * e - b * d) / D]; };
-const mul3 = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
-const ACES_IN_INV = inv3([0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777]), ACES_OUT_INV = inv3([1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602]);
-export function toneInverse(target, exposure = 1) {
-  const y = mul3(ACES_OUT_INV, target).map((v) => {   // (v^2 + a v - b) / (c v^2 + d v + e) = y  ->  quadratic in v
-    const t = Math.min(0.96, Math.max(0, v)), A = 1 - 0.983729 * t, B = 0.0245786 - 0.4329510 * t, C = -0.000090537 - 0.238081 * t; return (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
-  });
-  return mul3(ACES_IN_INV, y).map((v) => (Math.max(0, v) * 0.6) / exposure);
-}
 const srgb2lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }; // THREE.Color.set(hex) is already sRGB -> linear
 
 export const STUDIO_THEMES = {
-  warm: { label: 'Teplé', center: 0xd8d0c7, mid: 0xc9c1b7, edge: 0xaaa298, shadow: 1, sun: 0.30, cap: 0xe8e5e0 },
-  dusk: { label: 'Večerní', center: 0x3a3a48, mid: 0x2b2c39, edge: 0x191a23, shadow: 0.75, sun: 0.12, cap: 0x8b8580 },   // warm-indigo twilight table — evening / movie presets
-  slate: { label: 'Břidlice', center: 0x565b66, mid: 0x444954, edge: 0x2b2f38, shadow: 0.8, sun: 0.30, cap: 0xe8e5e0 },
+  warm: { label: 'Teplé', center: 0xd6cfc5, mid: 0xc6beb3, edge: 0xa39a8f, shadow: 1, sun: 0.17, cap: 0xf4f1ec },
+  dusk: { label: 'Večerní', center: 0x5a5552, mid: 0x443f3e, edge: 0x2b2829, shadow: 0.9, sun: 0.10, cap: 0xa39c94 },   // warm graphite table in lamp light (ref_03) — evening / movie presets
+  slate: { label: 'Břidlice', center: 0x565b66, mid: 0x444954, edge: 0x2b2f38, shadow: 0.8, sun: 0.26, cap: 0xf4f1ec },
 };
 
 export function createStudio({ scene, renderer, camera, sky, hideInStudio = [] }) {
@@ -46,16 +37,16 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [] }
     const t = STUDIO_THEMES[cur()];
     for (const [k, h] of [['uCenter', t.center], ['uMid', t.mid], ['uEdge', t.edge]]) {
       // target = display-linear colour of the sRGB hex; solve for the pre-tonemap value at the current exposure
-      uni[k].value.set(...toneInverse(srgb2lin(h), exposure));
+      uni[k].value.set(...ungrade(srgb2lin(h), exposure));
     }
     shadowMat.opacity = t.shadow; catcher.material.opacity = t.sun * sunK;
-    LIGHT.uCapColor.value.setRGB(...toneInverse(srgb2lin(t.cap), exposure), THREE.LinearSRGBColorSpace);
+    LIGHT.uCapColor.value.setRGB(...ungrade(srgb2lin(t.cap), exposure), THREE.LinearSRGBColorSpace);
   }
 
   // ambient contact shadow: 1024² procedural rounded-rect falloff in metres from the plinth edge — 0.55 at the edge -> 0 at 0.9 m
-  const SH_M = 0.9, SH_COL = 0x2a231c;
+  const SH_M = 1.7, SH_COL = 0x2a231c;
   const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
-  const shAlpha = (d) => (d <= 0 ? 0.55 : 0.55 * Math.pow(1 - smooth(d / SH_M), 1.6));
+  const shAlpha = (d) => (d <= 0 ? 0.55 : 0.55 * Math.pow(1 - smooth(d / SH_M), 2.6));
   const shTexCache = new Map();
   function shadowTex(fw, fd) {
     const key = fw + 'x' + fd; if (shTexCache.has(key)) return shTexCache.get(key);
@@ -83,11 +74,12 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [] }
   // blocks: [x0, x1, y0, y1, z0, z1]; board: [x0, x1, z0, z1, top y] of the house footprint, the board overhangs it by BOARD_M.
   const BOARD_M = 0.55, BEVEL = 0.03;
   // t = board thickness; pit = plan opening for the sunken boiler pit of the 1PP (floor -1.67, below the top of the board)
-  const PIT = [0.46, 1.82, 1.93, 5.27], T_BASE = 0.36, T_FLOOR = 0.22;
+  const PIT = [0.46, 1.82, 1.93, 5.27], T_BASE = 0.36;
   const BASES = {
     '1NP': { blocks: [[-5.74, -0.125, -1.46, -0.185, -5.77, 6.02]], board: [-5.74, 6.31, -5.77, 7.68, -1.46], t: T_BASE, pit: PIT },
     both: { blocks: [[-5.74, -0.125, -1.46, -0.185, -5.77, 6.02]], board: [-5.74, 6.31, -5.77, 7.68, -1.46], t: T_BASE, pit: PIT },   // the basement storey itself carries the 2NP
-    '2NP': { blocks: [[-1.945, -0.105, 1.375, 2.698, 1.36, 6.04]], board: [-1.96, 6.05, -5.75, 6.05, 1.375], t: T_FLOOR, well: [0.02, 2.53, -0.98, 1.53] },   // block = carries the raised kutloch, well = open stairwell
+    // the storey stands on a plaster massing block with an open stairwell: both flights of stairs are seen running down through it
+    '2NP': { blocks: [[-1.945, -0.105, 1.375, 2.698, 1.545, 6.04], [-0.02, 6.05, -0.10, 1.372, -5.75, -0.985], [-1.945, 6.05, -0.10, 1.372, 1.535, 6.05], [2.56, 6.05, -0.10, 1.372, -0.985, 1.535]], board: [-1.96, 6.05, -5.75, 6.05, -0.10], t: T_BASE },
     garage: { blocks: [], board: [-0.14, 6.31, -5.77, 7.68, -1.46], t: T_BASE, pit: PIT },
   };
   function walnutTexture() {   // 1 tile = 2 m, planks run along X; mean colour #6f5138
@@ -105,7 +97,7 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [] }
     }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); t.anisotropy = 8; return t;
   }
-  const baseMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Plaster', color: 0xc6b7a3, roughness: 0.9, metalness: 0 });
+  const baseMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Plaster', color: 0xe6d6bf, roughness: 0.9, metalness: 0 });
   const walnutMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Walnut', map: walnutTexture(), roughness: 0.5, metalness: 0, envMapIntensity: 0.6 });
   const wellMat = new THREE.MeshStandardMaterial({ name: 'Maquette_Well', color: 0x3f362e, roughness: 1, metalness: 0, envMapIntensity: 0.3, side: THREE.BackSide });
   function bevelledBoard(x0, x1, z0, z1, yTop, well, T) {
@@ -135,19 +127,20 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [] }
     }
     scene.add(grp); bases[k] = grp;
   }
-  function setMode(floor, full = false) {      // full = interior view of the uncut house: the real garden, no table
+  /** full = interior view of the uncut house: the real garden, no table. focus = plan box [x0, x1, z0, z1, bottom y] of a focused room: it stands on the table by itself */
+  function setMode(floor, full = false, focus = null) {
     active = !isOutdoor(floor) && !full;
     mixTarget = active ? 1 : 0;
     const key = floor === 'garage' ? 'garage' : floor;
-    const b = BASES[key];
+    const b = focus ? { board: [focus[0] + BOARD_M, focus[1] - BOARD_M, focus[2] + BOARD_M, focus[3] - BOARD_M, focus[4]], t: 0 } : BASES[key];
     if (b) {
       const [x0, x1, z0, z1, top] = b.board, w = x1 - x0 + 2 * BOARD_M, d = z1 - z0 + 2 * BOARD_M, y = top - b.t;
-      shadowPlane.position.set((x0 + x1) / 2, y - 0.004, (z0 + z1) / 2); shadowPlane.scale.set(w + 2 * SH_M, 1, d + 2 * SH_M);
+      shadowPlane.position.set((x0 + x1) / 2 - 0.22, y - 0.004, (z0 + z1) / 2 + 0.16); shadowPlane.scale.set(w + 2 * SH_M, 1, d + 2 * SH_M);
       shadowMat.map = shadowTex(+w.toFixed(2), +d.toFixed(2)); shadowMat.needsUpdate = true;
       catcher.position.set((x0 + x1) / 2, y - 0.008, (z0 + z1) / 2);
     }
-    shadowPlane.visible = catcher.visible = active;
-    for (const [k, g] of Object.entries(bases)) g.visible = active && k === key;
+    shadowPlane.visible = active; catcher.visible = false;           // soft contact shadow only: the sharp sun shadow of the closed house does not match an opened maquette
+    for (const [k, g] of Object.entries(bases)) g.visible = active && !focus && k === key;
     for (const o of hideInStudio) o.visible = !active;
   }
   function setTheme(t) { if (!STUDIO_THEMES[t] || t === 'dusk') return; theme = t; paintBackdrop(); }

@@ -1,7 +1,7 @@
 // furnishing.js — live effects of the smart-home devices. Every piece of furniture, lamp, picture and plant is a sculpted mesh of family_home.glb;
 // nothing static is modelled here any more (Round 5 removed the old procedural pendants, vase, pots, frames, bulbs and the car).
 import * as THREE from 'three';
-import { SPRINKLERS, PIR } from './handoff_r5.js';
+import { SPRINKLERS, PIR } from './handoff_r6.js';
 import { createVacuum } from './vacuum.js';
 
 const PI = Math.PI;
@@ -9,17 +9,17 @@ const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElemen
 
 export function buildEffects(ctx) {
   const { cutaway, lighting, scene } = ctx, G = cutaway.groups, fx = {}, C = lighting.circuits;
-  const mats = (name) => { const s = new Set(); scene.traverse((o) => { if (o.isMesh && o.material && o.material.name === name) s.add(o.material); }); return [...s]; };
+  const mats = (name) => { const s = new Set(); cutaway.eachMaterial((_o, m) => { if (m.name === name) s.add(m); }); return [...s]; };
   const add = (o) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, ...o });
 
   // ------------------------------------------------------------------ fires: corten insert in the living room + sandstone fireplace on the terrace
   const flameTex = canvasTex(64, 128, (g) => { const gr = g.createRadialGradient(32, 92, 2, 32, 80, 58); gr.addColorStop(0, 'rgba(255,238,180,1)'); gr.addColorStop(0.35, 'rgba(255,150,44,0.85)'); gr.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(60, 60, 64, 100, 32, 126); g.bezierCurveTo(0, 100, 4, 60, 32, 2); g.fill(); });
   function fire(parent, [x, y, z], n, span, h, name) {
     const g = new THREE.Group(); g.name = name; g.position.set(x, y, z); g.visible = false; parent.add(g); const fl = [];
-    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.56, h), add({ map: flameTex, color: 0xffb070 })); m.position.set(-0.012 * (i % 2), h / 2, (i / (n - 1) - 0.5) * span); m.rotation.y = PI / 2 + ((i % 3) - 1) * 0.28; m.renderOrder = 9; g.add(m); fl.push(m); }
+    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.56, h), add({ map: flameTex, color: new THREE.Color(0xffb070).multiplyScalar(0.8) })); m.position.set(-0.012 * (i % 2), h / 2, (i / (n - 1) - 0.5) * span); m.rotation.y = PI / 2 + ((i % 3) - 1) * 0.28; m.renderOrder = 9; g.add(m); fl.push(m); }
     return { g, h, update(t) { fl.forEach((f, i) => { const k = 0.75 + 0.3 * Math.sin(t * (8.3 + i * 1.9) + i * 1.7) + 0.12 * Math.sin(t * 21 + i * 3); f.scale.set(0.85 + 0.18 * Math.sin(t * 6.1 + i), k, 1); f.position.y = h * (0.40 + 0.14 * k); }); return 0.84 + 0.12 * Math.sin(t * 9.7) + 0.07 * Math.sin(t * 23.3 + 1.3); } };
   }
-  const embers = mats('Fireplace_Ember_Glow'), hearth = fire(G.f1, [-5.215, 0.545, -3.75], 6, 0.48, 0.30, 'CortenFire'), outdoor = fire(G.exterior, [-6.12, 0.67, -3.75], 5, 0.36, 0.36, 'OutdoorFire');
+  const embers = mats('Fireplace_Ember_Glow'), hearth = fire(cutaway.roomGroup(G.f1, 'living', 'W'), [-5.215, 0.545, -3.75], 6, 0.48, 0.30, 'CortenFire'), outdoor = fire(G.exterior, [-6.12, 0.67, -3.75], 5, 0.36, 0.36, 'OutdoorFire');
   fx.hearth = { on: false, setOn(on) { this.on = on; hearth.g.visible = on; lighting.set('fx_hearth', on); } };
   fx.fire = { on: false, setOn(on) { this.on = on; outdoor.g.visible = on; lighting.set('fx_fire', on); } };
 
@@ -31,9 +31,9 @@ export function buildEffects(ctx) {
   });
   const tvBox = cutaway.nodeBox(/^LR_TV_Screen/), sbBox = cutaway.nodeBox(/^LR_Soundbar/), tvHost = cutaway.sides.find((q) => q.floor === 'f1' && q.side === 'west');
   const picture = new THREE.Mesh(new THREE.PlaneGeometry(tvBox.max.z - tvBox.min.z - 0.012, tvBox.max.y - tvBox.min.y - 0.012), new THREE.MeshBasicMaterial({ map: screen, transparent: true, opacity: 0, toneMapped: true }));
-  picture.rotation.y = PI / 2; picture.position.set(tvBox.max.x + 0.0015, (tvBox.min.y + tvBox.max.y) / 2, (tvBox.min.z + tvBox.max.z) / 2); picture.name = 'TvPicture'; picture.visible = false; picture.material.clippingPlanes = [tvHost.plane]; tvHost.group.add(picture);
+  picture.rotation.y = PI / 2; picture.position.set(tvBox.max.x + 0.0015, (tvBox.min.y + tvBox.max.y) / 2, (tvBox.min.z + tvBox.max.z) / 2); picture.name = 'TvPicture'; picture.visible = false; picture.material.clippingPlanes = [tvHost.plane]; cutaway.roomGroup(tvHost.group, 'living', 'W').add(picture);
   let tvK = 0; fx.tv = { on: false, setOn(on) { this.on = on; lighting.set('fx_tv', on); } };
-  const eq = new THREE.Group(); eq.name = 'SoundbarLevel'; eq.visible = false; G.f1.add(eq); const bars = [];
+  const eq = new THREE.Group(); eq.name = 'SoundbarLevel'; eq.visible = false; cutaway.roomGroup(G.f1, 'living', 'W').add(eq); const bars = [];
   for (let i = 0; i < 15; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(0.030, 0.012), new THREE.MeshBasicMaterial({ color: 0x9fd2ff })); b.rotation.y = PI / 2; b.position.set(sbBox.max.x + 0.002, sbBox.min.y + 0.032, sbBox.min.z + 0.17 + (i / 14) * (sbBox.max.z - sbBox.min.z - 0.34)); eq.add(b); bars.push(b); }
   const waves = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 48, 1, -PI / 2, PI), add({ color: 0x86b8ff, opacity: 0 })); m.rotation.x = -PI / 2; m.position.set(sbBox.max.x, sbBox.max.y + 0.01, (sbBox.min.z + sbBox.max.z) / 2); m.renderOrder = 8; eq.add(m); return m; });
   fx.soundbar = { on: false, volume: 0.32, muted: false, set(on, vol, muted) { this.on = on; this.volume = vol; this.muted = muted; eq.visible = on; } };
@@ -45,7 +45,7 @@ export function buildEffects(ctx) {
   const heat = new THREE.Mesh(new THREE.CylinderGeometry(tr + 0.012, tr + 0.012, th * 0.96, 40, 1, true), new THREE.ShaderMaterial({ uniforms: heatU, transparent: true, depthWrite: false, side: THREE.FrontSide, fog: false,       // stratification of the storage tank: red = hot water
     vertexShader: 'varying float vH; varying vec3 vN, vV; void main(){ vH = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform float uCharge, uL, uTime; varying float vH; varying vec3 vN, vV; void main(){ float hot = smoothstep(1.0 - uCharge - 0.22, 1.0 - uCharge + 0.22, vH + 0.012 * sin(uTime + vH * 20.0)); vec3 c = mix(vec3(0.05, 0.22, 0.75), vec3(0.95, 0.16, 0.04), hot); float f = 0.35 + 0.65 * (1.0 - abs(dot(normalize(vN), normalize(vV)))); gl_FragColor = vec4(c, uL * 0.62 * f); }' }));
-  heat.position.set((tank.min.x + tank.max.x) / 2, (tank.min.y + tank.max.y) / 2, (tank.min.z + tank.max.z) / 2); heat.renderOrder = 7; heat.visible = false; heat.name = 'BufferTankHeat'; G.garFurn.add(heat);
+  heat.position.set((tank.min.x + tank.max.x) / 2, (tank.min.y + tank.max.y) / 2, (tank.min.z + tank.max.z) / 2); heat.renderOrder = 7; heat.visible = false; heat.name = 'BufferTankHeat'; cutaway.roomGroup(G.garFurn, 'kotelna').add(heat);
   fx.boiler = { on: false, setOn(on) { this.on = on; lighting.set('fx_boiler', on); } };
   fx.buffer = { on: false, charge: 0.74, set(on, charge) { this.on = on; this.charge = charge; heat.visible = on; } };
   fx.heating = { on: true, setOn(on) { this.on = on; for (const m of lcd) m.emissiveIntensity = on ? 3.2 : 0.2; } };
@@ -93,7 +93,7 @@ export function buildEffects(ctx) {
   const slatGeo = (() => { const w = 0.078, seg = 5, pts = []; for (let i = 0; i <= seg; i++) { const t = i / seg - 0.5; pts.push([t * w, 0.008 * (0.25 - t * t) * 4]); } const p = [], ix = []; for (const [x, y] of pts) p.push(-0.5, y, x, 0.5, y, x); for (let i = 0; i < seg; i++) { const o = i * 2; ix.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; })();
   const blinds = WIN.map((w) => {
     const cut = cutaway.sides.find((s) => s.floor === w.side[0] && s.side === w.side[1]), cnt = Math.ceil((w.y1 - w.y0) / 0.07), mk = (mat) => { const im = new THREE.InstancedMesh(slatGeo, mat, cnt); im.frustumCulled = false; im.visible = false; im.name = 'Blind_' + w.id; return im; };
-    const im = mk(slatMat.clone()); im.material.clippingPlanes = [cut.plane]; im.receiveShadow = true; cut.group.add(im); const sh = mk(ctx.shadows.solid); sh.instanceMatrix = im.instanceMatrix; sh.castShadow = true; ctx.shadows.live.add(sh); return { w, im, sh, cnt };
+    const im = mk(slatMat.clone()); im.material.clippingPlanes = [cut.plane]; im.receiveShadow = true; cutaway.roomGroup(cut.group, { patio: 'dining', garden: 'living', kitchen: 'kitchen', gallery: 'mezzanine' }[w.id], { west: 'W', back: 'S', front: 'N' }[w.side[1]]).add(im); const sh = mk(ctx.shadows.solid); sh.instanceMatrix = im.instanceMatrix; sh.castShadow = true; ctx.shadows.live.add(sh); return { w, im, sh, cnt };
   });
   let bPos = 0, bTilt = 0.6;
   const poseBlinds = () => { for (const b of blinds) { const { w, im, sh, cnt } = b, on = bPos > 0.005, H = w.y1 - w.y0; im.visible = sh.visible = on; if (!on) continue;
@@ -122,7 +122,7 @@ export function buildEffects(ctx) {
     const armed = fx.security.mode !== 'disarmed', S = fx.security;
     for (const m of ledG) m.emissiveIntensity = armed ? 0.15 : 3; for (const m of ledR) m.emissiveIntensity = armed ? 3 + 2.5 * Math.sin(t * 4) : 0.15; for (const m of keypadLcd) m.emissiveIntensity = 1.2 + 0.8 * night;
     const fan = S.show || armed || S.motion; pirG.visible = fan; let hot = 0;
-    for (const p of pirs) { if (p.hit > 0) p.hit = Math.max(0, p.hit - dt); hot = Math.max(hot, p.hit > 0 ? 1 : 0); const u = p.m.material.uniforms, ext = p.id.includes('exterior'); p.m.visible = ext ? G.exterior.visible : G.f1.visible; u.uT.value = t; u.uA.value = fan ? (p.hit > 0 ? 2.6 : S.show ? 1 : 0.35) : 0; u.uC.value.setHex(p.hit > 0 ? 0xff5a3c : 0x58c8ff); }
+    for (const p of pirs) { if (p.hit > 0) p.hit = Math.max(0, p.hit - dt); hot = Math.max(hot, p.hit > 0 ? 1 : 0); const u = p.m.material.uniforms, ext = p.id.includes('exterior'); p.m.visible = !cutaway.room && (ext ? G.exterior.visible : G.f1.visible && cutaway.floor !== '2NP'); u.uT.value = t; u.uA.value = fan ? (p.hit > 0 ? 2.6 : S.show ? 1 : 0.35) : 0; u.uC.value.setHex(p.hit > 0 ? 0xff5a3c : 0x58c8ff); }
     for (const m of lens) { m.emissive.setHex(hot ? 0xff3020 : 0x3060ff); m.emissiveIntensity = hot ? 2.5 : armed ? 0.5 : 0; }
     let any = false; const zv = sprayU.uZone.value; ['x', 'y', 'z', 'w'].forEach((k, i) => { zv[k] += (zoneOn[i] - zv[k]) * Math.min(1, dt * 1.6); if (zv[k] < 0.004 && !zoneOn[i]) zv[k] = 0; any ||= zv[k] > 0; wet[i].material.opacity += ((zoneOn[i] ? 0.34 : 0) - wet[i].material.opacity) * Math.min(1, dt * 0.5); wet[i].visible = wet[i].material.opacity > 0.01; });
     spray.visible = any; if (any) { sprayU.uTime.value = t; sprayU.uPx.value = ctx.canvas.height / (2 * Math.tan((ctx.camera.fov * PI) / 360)); sprayU.uLit.value.setRGB(0.92, 0.97, 1.0).multiplyScalar(0.95 - 0.55 * night); }
