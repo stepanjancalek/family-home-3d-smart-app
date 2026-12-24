@@ -3,27 +3,29 @@ import * as THREE from 'three';
 import { LIGHT } from './materials_v4.js';
 import { isOutdoor } from './cutaway.js';
 
-// --- Inverse of three's NeutralToneMapping: display-linear target -> scene value, so backdrop and section caps land on their exact hex ---
-export function neutralInverse(target, exposure = 1) {
-  let c = target.slice();
-  const pk = Math.max(...c), S = 0.76, d = 0.24;
-  if (pk > S) { const p = (d * d) / (1 - Math.min(pk, 0.995)) - d + S; c = c.map((v) => (v * p) / pk); }   // undo the highlight shoulder
-  const m = Math.min(...c), off = m < 0.04 ? Math.sqrt(Math.max(m, 0) / 6.25) - m : 0.04;                  // undo the toe offset
-  return c.map((v) => (v + off) / exposure);
+// --- Exact inverse of three's ACESFilmicToneMapping: display-linear target -> scene value, so backdrop and section caps land on their hex at any exposure ---
+const inv3 = (m) => { const [a, b, c, d, e, f, g, h, i] = m, D = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g); return [(e * i - f * h) / D, (c * h - b * i) / D, (b * f - c * e) / D, (f * g - d * i) / D, (a * i - c * g) / D, (c * d - a * f) / D, (d * h - e * g) / D, (b * g - a * h) / D, (a * e - b * d) / D]; };
+const mul3 = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const ACES_IN_INV = inv3([0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777]), ACES_OUT_INV = inv3([1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602]);
+export function toneInverse(target, exposure = 1) {
+  const y = mul3(ACES_OUT_INV, target).map((v) => {   // (v^2 + a v - b) / (c v^2 + d v + e) = y  ->  quadratic in v
+    const t = Math.min(0.96, Math.max(0, v)), A = 1 - 0.983729 * t, B = 0.0245786 - 0.4329510 * t, C = -0.000090537 - 0.238081 * t; return (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+  });
+  return mul3(ACES_IN_INV, y).map((v) => (Math.max(0, v) * 0.6) / exposure);
 }
 const srgb2lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }; // THREE.Color.set(hex) is already sRGB -> linear
 
 export const STUDIO_THEMES = {
-  warm: { label: 'Teplé', center: 0xd8d0c7, mid: 0xc9c1b7, edge: 0xaaa298, shadow: 1, sun: 0.42, cap: 0xe8e5e0 },
+  warm: { label: 'Teplé', center: 0xd8d0c7, mid: 0xc9c1b7, edge: 0xaaa298, shadow: 1, sun: 0.30, cap: 0xe8e5e0 },
   dusk: { label: 'Večerní', center: 0x3a3a48, mid: 0x2b2c39, edge: 0x191a23, shadow: 0.75, sun: 0.12, cap: 0x8b8580 },   // warm-indigo twilight table — evening / movie presets
-  slate: { label: 'Břidlice', center: 0x565b66, mid: 0x444954, edge: 0x2b2f38, shadow: 0.8, sun: 0.36, cap: 0xe8e5e0 },
+  slate: { label: 'Břidlice', center: 0x565b66, mid: 0x444954, edge: 0x2b2f38, shadow: 0.8, sun: 0.30, cap: 0xe8e5e0 },
 };
 
-export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], skyEnv, studioEnv, cutaway }) {
+export function createStudio({ scene, renderer, camera, sky, hideInStudio = [] }) {
   let theme = 'warm', night = false;
   const cur = () => (night ? 'dusk' : theme);
   let mix = 0, mixTarget = 0, active = false;
-  let exposure = 1;
+  let exposure = 1, sunK = 1;
 
   const uni = {
     uCenter: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() },
@@ -44,10 +46,10 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
     const t = STUDIO_THEMES[cur()];
     for (const [k, h] of [['uCenter', t.center], ['uMid', t.mid], ['uEdge', t.edge]]) {
       // target = display-linear colour of the sRGB hex; solve for the pre-tonemap value at the current exposure
-      uni[k].value.set(...neutralInverse(srgb2lin(h), exposure));
+      uni[k].value.set(...toneInverse(srgb2lin(h), exposure));
     }
-    shadowMat.opacity = t.shadow; catcher.material.opacity = t.sun;
-    LIGHT.uCapColor.value.setRGB(...neutralInverse(srgb2lin(t.cap), exposure), THREE.LinearSRGBColorSpace);
+    shadowMat.opacity = t.shadow; catcher.material.opacity = t.sun * sunK;
+    LIGHT.uCapColor.value.setRGB(...toneInverse(srgb2lin(t.cap), exposure), THREE.LinearSRGBColorSpace);
   }
 
   // ambient contact shadow: 1024² procedural rounded-rect falloff in metres from the plinth edge — 0.55 at the edge -> 0 at 0.9 m
@@ -133,8 +135,8 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
     }
     scene.add(grp); bases[k] = grp;
   }
-  function setMode(floor) {
-    active = !isOutdoor(floor);
+  function setMode(floor, full = false) {      // full = interior view of the uncut house: the real garden, no table
+    active = !isOutdoor(floor) && !full;
     mixTarget = active ? 1 : 0;
     const key = floor === 'garage' ? 'garage' : floor;
     const b = BASES[key];
@@ -147,10 +149,10 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
     shadowPlane.visible = catcher.visible = active;
     for (const [k, g] of Object.entries(bases)) g.visible = active && k === key;
     for (const o of hideInStudio) o.visible = !active;
-    scene.environment = active ? studioEnv : skyEnv;
   }
   function setTheme(t) { if (!STUDIO_THEMES[t] || t === 'dusk') return; theme = t; paintBackdrop(); }
   function setNight(on) { if (night === !!on) return; night = !!on; paintBackdrop(); }
+  function setSunShadow(k) { sunK = Math.min(1, Math.max(0, k)); catcher.material.opacity = STUDIO_THEMES[cur()].sun * sunK; }
   function setExposure(e) { if (Math.abs(e - exposure) > 0.004) { exposure = e; paintBackdrop(); } }
   function resize(w, h) { uni.uRes.value.set(w, h); }
   function update(dt) {
@@ -161,5 +163,5 @@ export function createStudio({ scene, renderer, camera, sky, hideInStudio = [], 
     sky.visible = mix < 0.999;
   }
   paintBackdrop();
-  return { setMode, setTheme, setNight, setExposure, resize, update, get theme() { return theme; }, get active() { return active; }, get mix() { return mix; }, backdrop, shadowPlane, STUDIO_THEMES };
+  return { setMode, setTheme, setNight, setSunShadow, setExposure, resize, update, get theme() { return theme; }, get active() { return active; }, get mix() { return mix; }, backdrop, shadowPlane, STUDIO_THEMES };
 }

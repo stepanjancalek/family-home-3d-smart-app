@@ -1,5 +1,6 @@
-// materials_v4.js — real PBR texture sets, Cycles irradiance lightmaps (uv1) as the ONLY diffuse light, day -> dusk cross-fade,
-// physical glass / chrome, procedural fabrics + alpha foliage cards.
+// materials_v4.js — real PBR texture sets + hybrid light: Cycles INDIRECT irradiance lightmaps (uv1, day -> dusk cross-fade) + live sun with shadows
+// + live lamps (pooled spots / points clipped to their room, and one analytic bounce zone per circuit).
+// Physical glass / chrome / Lacobel, procedural fabrics + alpha foliage cards. Round 5 rules follow audit/r5_material_map.json.
 // Applied to family_home.glb BEFORE cutaway.js merges meshes, so the merge can group by (material, lightmap atlas).
 import * as THREE from 'three';
 import { plaidTexture, bwPatternTexture, foliageCardTexture, leafTexture, clumpTextures } from './proc_textures.js';
@@ -9,9 +10,9 @@ const SETS = {
   oak_parquet: PBR_DIR, lime_plaster: PBR_DIR, woven_rug: PBR_DIR, timber_frame: PBR_DIR, lawn_grass: PBR_DIR,
   beton_sterka: CUSTOM_DIR, dining_oak: CUSTOM_DIR, bath_slate_tile: CUSTOM_DIR,
   // Round 1 photo-matched sets (assets_v4/make_textures_r1.py)
-  porcelain_cream: CUSTOM_DIR, stierka_smooth: CUSTOM_DIR, corten_panel: CUSTOM_DIR, paver_grey: CUSTOM_DIR, roof_seam_burgundy: CUSTOM_DIR,
+  porcelain_cream: CUSTOM_DIR, stierka_smooth: CUSTOM_DIR, paver_grey: CUSTOM_DIR, roof_seam_burgundy: CUSTOM_DIR,
   // Round 4 sets cut from the real close-ups (tools/make_round4_sets.py); repeats below = 1 / metres covered (textures_round4_sets.json)
-  r4_floor_tile: CUSTOM_DIR, r4_facade: CUSTOM_DIR, r4_sandstone: CUSTOM_DIR, r4_wpc: CUSTOM_DIR, r4_block_paving: CUSTOM_DIR, r4_kulna_boards: CUSTOM_DIR, r4_kulna_roof: CUSTOM_DIR, r4_walnut: CUSTOM_DIR,
+  r4_floor_tile: CUSTOM_DIR, r4_facade: CUSTOM_DIR, r4_sandstone: CUSTOM_DIR, r4_wpc: CUSTOM_DIR, r4_block_paving: CUSTOM_DIR, r4_kulna_roof: CUSTOM_DIR, r4_walnut: CUSTOM_DIR,
   sandstone_ashlar: CUSTOM_DIR, driveway_pavers: CUSTOM_DIR, fabric_weave: CUSTOM_DIR, leather_grain: CUSTOM_DIR, terry_towel: CUSTOM_DIR, shag_rug: CUSTOM_DIR,
 };
 // material name -> [texture set, repeat (1 UV = 1 m; number or [u, v]), tint-to-base-colour?, opts]
@@ -21,29 +22,27 @@ const FLOOR_60x30 = ['r4_floor_tile', 1 / 1.2, false, { ns: 0.55, rough: 0.50 }]
 const RULES = {
   Oak_Parquet: ['oak_parquet', 0.5, false, { mul: [0.72, 0.86, 1.0] }], Oak_Stair_Tread: ['oak_parquet', 0.5, false, { mul: [0.92, 1.12, 1.3] }], Wood_Oak_Light: ['oak_parquet', 0.9, false, { mul: [0.92, 1.12, 1.3] }],
   // real walnut veneer, horizontal grain (photo_11): doors, transoms, hall panels, kitchen fronts, vanities
-  Walnut_Dark_Door: ['r4_walnut', [1.5385, 1.4286], false, { ns: 0.35, rough: 0.44, mul: [0.62, 0.66, 0.95] }], Kitchen_Walnut_Warm: ['r4_walnut', [1.5385, 1.4286], false, { ns: 0.35, rough: 0.42, mul: [0.72, 0.76, 1.05] }], Wood_Walnut_Dark: ['oak_parquet', 0.9, true],
+  Walnut_Dark_Door: ['r4_walnut', [1.5385, 1.4286], false, { ns: 0.35, rough: 0.44, mul: [0.47, 0.64, 1.45] }], Kitchen_Walnut_Warm: ['r4_walnut', [1.5385, 1.4286], false, { ns: 0.35, rough: 0.42, mul: [0.52, 0.72, 1.55] }], Wood_Walnut_Dark: ['oak_parquet', 0.9, true],
   // EXACT 60 x 30 cm porcelain, stacked bond, long side along X in every room (ref_38 / ref_29 / IMG_5186 / photo_10): the texture is 2 x 4 real tile faces = 1.20 x 1.20 m,
   // UV0 is 1 unit = 1 m, so repeat 1 / 1.2 makes every tile 0.600 x 0.300 m
   Tile_1NP_Beige: FLOOR_60x30,
   // hand-troweled matte sterka columns (ref_32)
   Concrete_Exposed: ['stierka_smooth', 0.5, false, { ns: 0.3, rough: 0.82 }],
   Floor_Garage_Grey: ['beton_sterka', 0.5, true, { ns: 0.32, rough: 0.76 }],
-  Plaster_Int_Warm: ['lime_plaster', 0.4, true], Plaster_White: ['lime_plaster', 0.4, true], Plaster_Ext_Cream: ['r4_facade', 2.0, true, { ns: 0.8, rough: 0.92 }],
+  Plaster_Int_Warm: ['lime_plaster', 0.4, true], Plaster_White: ['lime_plaster', 0.4, true], Plaster_Ext_Cream: ['r4_facade', 2.0, true, { ns: 0.8, rough: 0.92, dim: [0.84, 0.79, 0.72] }],
   Wall_Warm_Cream: ['lime_plaster', 0.4, true], Wall_Mezz_Red: ['lime_plaster', 0.4, true], Wall_Master_Ochre: ['lime_plaster', 0.4, true],
   Wall_Apple_Green: ['lime_plaster', 0.4, true], Wall_Study_Ochre: ['lime_plaster', 0.4, true], Wall_Kids_Peach: ['lime_plaster', 0.4, true], Stone_Beige_Plinth: ['lime_plaster', 0.4, true],
-  // three flush large-format matte corten panels 1.2 x 2.4 m (ref_38) — no raised grid
-  Corten_Bronze: ['corten_panel', [0.8333, 0.4167], false, { ns: 0.22, rough: 0.72, env: 0.7, mul: [0.72, 1.15, 1.7] }],
   // large-format 60 x 30 wall tiles with soft cloudy veining + slate in the same format (ref_35 / ref_36); 60 x 60 on the floor (MESH_RULES)
   Bath_Beige_Tile: ['porcelain_cream', [0.8333, 1.6667], false, { ns: 0.6, rough: 0.45, mul: [0.80, 0.72, 0.60] }], Bath_Dark_Slate: ['bath_slate_tile', [0.8333, 1.6667], false, { ns: 0.6, rough: 0.6, mul: [0.92, 1.0, 1.08] }],
-  Tile_Patio: ['paver_grey', 0.8333, false, { ns: 0.8, mul: [0.98, 1.0, 1.03] }], Paver_Driveway: ['driveway_pavers', 0.8333, false, { ns: 0.9 }],
+  Tile_Patio: ['paver_grey', 0.8333, false, { ns: 0.8, mul: [0.78, 0.78, 0.77] }], Paver_Driveway: ['driveway_pavers', 0.8333, false, { ns: 0.9, rough: 0.92, mul: [1.18, 1.10, 1.01] }],
   // red ribbed metal roof (IMG_5386): texture seams run along V -> rotate 90 deg so they run DOWN the slope (world UV u = along slope)
-  Roof_Clay_RedBrown: ['roof_seam_burgundy', 1.0, false, { rot: Math.PI / 2, rough: 0.5, env: 0.9, mul: [1.7, 1.6, 1.7] }],
+  Roof_Clay_RedBrown: ['roof_seam_burgundy', 1.0, false, { rot: Math.PI / 2, rough: 0.42, env: 0.9, mul: [0.66, 0.52, 0.54] }],
   Timber_Gable_Orange: ['timber_frame', 0.7, true], Wood_Window_Frame: ['timber_frame', 0.7, true], Wood_Roof_Soffit: ['timber_frame', 0.7, true],
   Wood_Balcony_Deck: ['r4_wpc', [1.1905, 0.5556], false, { rot: Math.PI / 2, ns: 0.9, rough: 0.72, mul: [0.62, 0.72, 0.90] }], Wood_Balcony_Slat: ['timber_frame', 0.7, true], 
   // garden buildings and paving
-  Kulna_Boards: ['r4_kulna_boards', [0.8065, 0.2439], false, { ns: 0.9, rough: 0.9, mul: [1.25, 1.25, 1.25] }], Kulna_Roof_Sheet: ['r4_kulna_roof', [0.15625, 0.25], false, { rot: Math.PI / 2, ns: 0.4, rough: 0.6, mul: [0.80, 0.62, 0.62] }],
+  Kulna_Roof_Sheet: ['r4_kulna_roof', [0.15625, 0.25], false, { rot: Math.PI / 2, ns: 0.4, rough: 0.6, mul: [0.80, 0.62, 0.62] }],
   Block_Paving_Grey: ['r4_block_paving', [0.3125, 0.3846], false, { ns: 0.9, rough: 0.92, mul: [0.92, 0.96, 1.02] }], Concrete_Slab_Path: ['beton_sterka', 0.7, true, { ns: 0.9, rough: 0.92 }], Concrete_Weathered: ['beton_sterka', 0.6, true, { ns: 0.9, rough: 0.92 }],
-  Concrete_Palisade: ['beton_sterka', 1.1, true, { ns: 0.9, rough: 0.92 }], Asphalt_Road: ['beton_sterka', 1.4, true, { ns: 1.0, rough: 0.95 }], Sklep_Roof_Sheet: ['beton_sterka', 0.8, true, { ns: 0.4, rough: 0.7 }],
+  Concrete_Palisade: ['beton_sterka', 1.1, true, { ns: 0.9, rough: 0.92, dim: [0.74, 0.69, 0.63] }], Asphalt_Road: ['beton_sterka', 1.4, true, { ns: 1.0, rough: 0.85 }], Sklep_Roof_Sheet: ['beton_sterka', 0.8, true, { ns: 0.4, rough: 0.7 }],
   // basement: ~30 x 30 cm tiles (half-size crop of the 60 x 30 pair), marbled vinyl, carpet
   Tile_Garage_30x30: ['paver_grey', 1.6667, true, { ns: 0.5, rough: 0.55 }], Tile_Cellar_Grey: ['paver_grey', 1.6667, true, { ns: 0.5, rough: 0.5 }], Tile_Blue_Floral: ['porcelain_cream', 3.3333, true, { ns: 0.6, rough: 0.28 }],
   Vinyl_Marble_Grey: ['bath_slate_tile', 0.45, true, { ns: 0.15, rough: 0.45 }], Carpet_Terracotta: ['shag_rug', 3.0, true, { ns: 0.5 }], Door_Grey_Marbled: ['bath_slate_tile', 0.9, true, { ns: 0.3, rough: 0.4 }],
@@ -51,7 +50,7 @@ const RULES = {
   Log_Bark: ['timber_frame', 2.0, true, { ns: 1.0 }], Log_End: ['timber_frame', 3.0, true, { ns: 0.4 }], Trunk_Weathered: ['timber_frame', 1.6, true], Cardboard: FAB(6, 0.2), Cork_Board: ['shag_rug', 6, true, { ns: 0.3 }],
   Fabric_Orange_Cover: FAB(8, 0.4), Cloth_Navy: FAB(9, 0.5), Cloth_Charcoal: FAB(9, 0.5), Cloth_Beige: FAB(9, 0.5), Cloth_Red: FAB(9, 0.5), Cloth_Yellow: FAB(9, 0.5), Plush_Pink: ['terry_towel', 5, true, { ns: 1.0 }], Tarp_Green: FAB(5, 0.4), Net_Green: FAB(6, 0.5),
   Wood_Skirting: ['timber_frame', 0.7, true],
-  Lawn_Green: ['lawn_grass', 0.3, true],
+  Lawn_Green: ['lawn_grass', 0.3, false, { rough: 0.95, ns: 0.6, mul: [0.58, 0.80, 0.38] }],
   // ---- sculpted soft furnishings (v5_soft.py)
   Leather_Black_Sofa: ['leather_grain', 5, true, { ns: 0.45, rough: 0.46, env: 1.1 }],
   Sofa_Base_Dark: ['leather_grain', 5, true, { ns: 0.3 }],
@@ -59,7 +58,7 @@ const RULES = {
   Linen_Duvet_White: FAB(8, 0.4), Linen_Pillow_White: FAB(8, 0.4), Mattress_White: FAB(12, 0.3), Duvet_Sage: FAB(8, 0.45), Jersey_Taupe: FAB(12, 0.3), Basket_Woven_Cream: ['woven_rug', 6, true], Office_Black_Mesh: FAB(14, 0.4), Knit_Throw_Taupe: FAB(5, 0.9),
   Fabric_Charcoal: FAB(), Fabric_Taupe: FAB(), Vazka_Grey_Pillow: FAB(),
   Terry_Towel_White: ['terry_towel', 6.667, true, { ns: 0.9 }], Terry_Towel_Aqua: ['terry_towel', 6.667, true, { ns: 0.9 }],
-  Rug_Shag_Cream: ['shag_rug', 2.5, false, { ns: 1.0 }], Rug_Woven_Grey: ['woven_rug', 1.4, true], Placemat_Woven_Charcoal: ['woven_rug', 5, true],
+  Rug_Shag_Cream: ['shag_rug', 2.5, false, { ns: 1.0 }], Rug_Woven_Grey: ['woven_rug', 1.4, true], Placemat_Woven_Charcoal: ['woven_rug', 5, true, { dim: [0.42, 0.41, 0.40] }], Placemat_Woven_Taupe: ['woven_rug', 5, true, { dim: [0.62, 0.58, 0.54] }],
   Wood_Teak_Honey: ['dining_oak', 0.8, true, { rough: 0.5 }],
   Bark_Conifer: ['timber_frame', 2.0, true, { ns: 1.0 }], Gravel_Strip: ['beton_sterka', 1.5, true, { ns: 1.0 }], Rock_Boulder: ['beton_sterka', 1.2, true, { ns: 1.0 }], Soil_Mulch: ['shag_rug', 2.2, true, { ns: 1.0 }],
   Console_Stone_Panel: ['stierka_smooth', 1.5, true, { ns: 0.6 }],
@@ -74,28 +73,52 @@ const MESH_RULES = [
   [/^(West_Outdoor_Fireplace_Base|Patio_West_(Curb|Step)|Patio_Plinth_Cladding|Plinth_1NP_West|Garage_Wall_(North_Front|West_Block|East_BlockStone|\w+_Cladding)|Front_Stone_Pier|Sklep_Wall_(Front_Low|East_LowStone)|SklepYard_)/, 'Stone_Beige_Plinth', SAND],
   [/^(West_Chimney_Stack|Roof_Chimney_Small)/, 'Chimney_Dark_Stone', DARK_STONE],
 ];
-// photographs mapped 1:1 onto their own quads (UV 0..1): material name -> [file, roughness, tint]
-const PHOTO = { Photo_Corten_Panel: ['corten_chimney_real.jpg', 0.72, [0.62, 0.60, 0.62]], Photo_Walnut_Door: ['walnut_door_real.jpg', 0.44, [0.66, 0.68, 0.80]] };
+// photographs mapped 1:1 onto their own quads (UV 0..1, flipY = false): material name -> [file, roughness, tint]
+const ART = (file, t = 0.86) => [file, 0.72, [t, t, t]];
+const PHOTO = {
+  Walnut_Door_Master: ['walnut_door_clean_real.jpg', 0.42, [0.66, 0.66, 0.74]],
+  Art_Rainbow_Arch: ART('art_rainbow_arch_real.jpg'), Art_Diamond: ART('art_diamond_real.jpg'), Art_Vertical_Abstract: ART('art_vertical_abstract_real.jpg'), Art_Horizontal_Grey: ART('art_horizontal_grey_real.jpg'),
+  Art_Fern: ART('hall_fern_photo_real.jpg', 0.95), Art_WC_Landscape: ART('wc_landscape_real.jpg'), Art_Kitchen_Thyme: ART('kitchen_thyme_canvas_real.jpg'), Art_Master_Canyon: ART('master_painting_real.jpg'),
+};
+// photographs tiled in metres on the world-scale UV0: material name -> [file, [metres covered u, v], roughness, tint, rotation]
+const WOOD_T = [0.74, 0.72, 0.74];
+const TILED = {
+  Kitchen_Lower_Wood: ['kitchen_lower_wood_real.jpg', [0.9, 0.45], 0.42, [0.50, 0.86, 2.0]],
+  Dining_Table_Wood: ['dining_table_wood_real.jpg', [0.75, 0.38], 0.40, WOOD_T], Dining_Table_Wood_Cross: ['dining_table_wood_real.jpg', [0.75, 0.38], 0.40, WOOD_T, Math.PI / 2],
+  Hall_Walnut_Veneer: ['walnut_veneer_real.jpg', [1.0, 1.0], 0.42, [0.47, 0.66, 1.45]],
+  Corten_Tile_Uniform: ['corten_chimney_real.jpg', [1.2, 1.2], 0.68, [0.36, 0.38, 0.50]],
+  Kulna_Boards: ['kulna_boards_real.jpg', [1.2, 1.6], 0.90, [0.95, 0.95, 0.95]],
+  Step_Tile_Cream: ['floor_tile_60x30_real.jpg', [1.2, 1.2], 0.60, [0.90, 0.90, 0.90]],
+};
 // procedural canvas sets (generated in proc_textures.js)
 const CARD = { Foliage_Spruce_Blue: 'spruce', Foliage_Spruce_Dark: 'spruce', Foliage_Spruce_Green: 'spruce', Foliage_Pine_Gold: 'pine', Foliage_Larch: 'larch', Foliage_Thuja_Card: 'thuja', Foliage_Grass_Ornamental: 'grass' };
 const CLUMP = { Foliage_Boxwood: 2.6, Foliage_Juniper: 2.2, Foliage_Thuja: 1.6, Foliage_Spruce_Core: 2.0, Foliage_Heather: 3.0 };
-const LEAF = { Leaf_Bamboo_Green: [96, 150, 64], Leaf_Snake_Green: [40, 78, 44], Leaf_Snake_Edge: [170, 176, 80] };
+const LEAF = { Leaf_Bamboo_Green: [78, 112, 58], Leaf_Snake_Green: [40, 78, 44], Leaf_Snake_Edge: [170, 176, 80] };
 
+const FACADE = /^r4_(facade|sandstone)$/;      // texture sets of the outer walls: analytic sky light instead of a lightmap (GLSL_FACADE)
+const INNER = new Set(['1np', '2np', 'furn']);
+const FLAT = /^Kitchen_Upper_Cabinets/;       // crisp matte-cream fronts: a few texels per door only smear them, so they are lit without a lightmap
+const OUTDOOR = new Set(['ext', 'est']);
 const srgbToLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 // ---------------------------------------------------------------- one composable shader patch per material
 // flags: userData.rough30 (JSON-safe bool) + a side table (textures / shared uniforms must never live in userData, which
-// Material.clone() deep-copies through JSON): { duskMap: Texture, probe: bool, cap: { y, join } }
-//   baked  (lightMap present) : diffuse = albedo * E, E = irradiance decoded from the Cycles day / dusk maps. No sun, hemi, IBL diffuse or aoMap.
-//   probe  (indoor, unbaked)  : diffuse = albedo * a constant two-tone room irradiance, so small props match the baked rooms.
+// Material.clone() deep-copies through JSON): { duskMap: Texture, probe: bool, pal: bool, outdoor: bool, lawn: { mask, rect }, facade: bool, cap: { y, join } }
+//   baked  (lightMap present) : diffuse = albedo * E + live sun * shadow + live lamps, E = indirect irradiance decoded from the Cycles day / dusk maps.
+//   probe  (indoor, unbaked)  : the same with a constant two-tone room irradiance as E, so small props match the baked rooms.
+//   pal    (batched)          : flat colours merged into one draw call; colour / roughness / metalness are vertex attributes.
 //   cap    (section cut)      : back faces seen through a clip plane are painted as one flat, crisp cut surface.
-export const ROOM_N = 14;                       // light zones: per-room 2700 K lamp glow driven by the device toggles
-const vecs = () => Array.from({ length: ROOM_N }, () => new THREE.Vector3());
+export const ROOM_N = 48;                       // bounce zones: one per (circuit, room), compacted so that only the lit ones are looped over
+export const POOL = { spots: 8, points: 4 };    // real THREE lights (lighting.js); constant counts, so a switched lamp never recompiles a shader
+const vecs = (n = ROOM_N, v = 1e3) => Array.from({ length: n }, () => new THREE.Vector3(v, v, v));
 export const LIGHT = {
-  uS: { value: 1.2 }, uDusk: { value: 0 }, uKey: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) },
-  uRoomMin: { value: vecs().map((v) => v.set(1e3, 1e3, 1e3)) }, uRoomMax: { value: vecs().map((v) => v.set(1e3, 1e3, 1e3)) },
+  uS: { value: 1.2 }, uDusk: { value: 0 }, uKey: { value: 1 }, uKeyOut: { value: 1 }, uTint: { value: new THREE.Color(1, 1, 1) }, uZones: { value: 0 },
+  uGainIn: { value: new THREE.Vector2(1, 1) }, uGainShell: { value: new THREE.Vector2(1, 1) }, uGainOut: { value: new THREE.Vector2(1, 1) },      // exposure normalisation of the bake (day, dusk), measured at load: api.calibrate()
+  uRoomMin: { value: vecs() }, uRoomMax: { value: vecs() },
   uRoomPos: { value: Array.from({ length: ROOM_N }, () => new THREE.Vector4(0, 0, 0, 1)) },   // xyz = lamp, w = 1 / radius^2
-  uRoomGlow: { value: vecs() }, uRoomOff: { value: new Float32Array(ROOM_N) },
+  uRoomGlow: { value: Array.from({ length: ROOM_N }, () => new THREE.Vector4(0, 0, 0, 1)) },   // rgb = bounce, w = vertical stretch (uplights reach the ceiling)
+  uRoomOff: { value: new Float32Array(ROOM_N) },
+  uSpotMin: { value: vecs(POOL.spots, -1e3) }, uSpotMax: { value: vecs(POOL.spots) }, uPtMin: { value: vecs(POOL.points, -1e3) }, uPtMax: { value: vecs(POOL.points) },   // room boxes of the pooled lights: no light leaks through walls
   uCapColor: { value: new THREE.Color(0xe8e5e0) },
 };
 const DUSK = LIGHT.uDusk;
@@ -104,37 +127,78 @@ export const getPatch = (m) => PX.get(m) || {};
 
 const GLSL_LIGHT = `
 varying vec3 vWPosR;
-uniform float uKey, uDusk; uniform vec3 uTint;
-uniform vec3 uRoomMin[ROOM_N], uRoomMax[ROOM_N], uRoomGlow[ROOM_N]; uniform vec4 uRoomPos[ROOM_N]; uniform float uRoomOff[ROOM_N];
-// lamp glow of the zone this fragment is in; 'keep' dims the baked dusk light where that lamp is switched off
-vec3 roomGlow(vec3 p, out float keep) {
+uniform float uKey, uKeyOut, uDusk; uniform vec3 uTint; uniform int uZones;
+uniform vec3 uRoomMin[ROOM_N], uRoomMax[ROOM_N]; uniform vec4 uRoomPos[ROOM_N], uRoomGlow[ROOM_N]; uniform float uRoomOff[ROOM_N];
+uniform vec3 uSpotMin[SPOT_N], uSpotMax[SPOT_N], uPtMin[PT_N], uPtMax[PT_N];
+float boxMask(vec3 a, vec3 b, vec3 p) { vec3 d = max(a - p, p - b); return 1.0 - smoothstep(0.0, 0.12, max(d.x, max(d.y, d.z))); }
+// bounce light of the lamps in this fragment's room; 'keep' dims the baked dusk bounce of a lamp that is switched off
+vec3 roomGlow(vec3 p, vec3 n, out float keep) {
   vec3 g = vec3(0.0); keep = 1.0;
   for (int i = 0; i < ROOM_N; i++) {
-    vec3 d = max(uRoomMin[i] - p, p - uRoomMax[i]);
-    float w = 1.0 - smoothstep(0.0, 0.11, max(d.x, max(d.y, d.z)));
-    if (w > 0.0) { vec3 q = p - uRoomPos[i].xyz; w *= exp(-dot(q, q) * uRoomPos[i].w); g += w * uRoomGlow[i]; keep *= 1.0 - w * uDusk * uRoomOff[i]; }
+    if (i >= uZones) break;
+    vec3 d = max(uRoomMin[i] - p, p - uRoomMax[i]); float o = max(d.x, max(d.y, d.z));
+    if (o < 0.11) { float w = 1.0 - smoothstep(0.0, 0.11, o); vec3 q = uRoomPos[i].xyz - p; float l = length(q) + 1e-3; float f = 0.42 + 0.58 * dot(n, q) / l; q.y *= uRoomGlow[i].w;
+      w *= exp(-dot(q, q) * uRoomPos[i].w); g += w * max(f, 0.12) * uRoomGlow[i].rgb; keep *= 1.0 - w * uDusk * uRoomOff[i]; }
   }
   return g;
-}`.replaceAll('ROOM_N', String(ROOM_N));
+}`.replaceAll('ROOM_N', String(ROOM_N)).replaceAll('SPOT_N', String(POOL.spots)).replaceAll('PT_N', String(POOL.points));
+// stock light loop, with every pooled lamp clipped to its room box and skipped where it cannot reach (dynamic branch: cheap with 12 lamps)
+const LIGHTS_BEGIN = (() => {
+  let c = THREE.ShaderChunk.lights_fragment_begin;
+  const patch = (call, min, max) => {
+    if (!c.includes(call)) throw new Error('materials_v4: light loop marker not found');
+    const k = c.indexOf(call), head = c.slice(0, k), tail = c.slice(k + call.length);
+    c = head + call + ` directLight.color *= boxMask( ${min}[ i ], ${max}[ i ], vWPosR ); directLight.visible = dot( directLight.color, vec3( 1.0 ) ) > 0.0004;` + tail.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
+  };
+  patch('getPointLightInfo( pointLight, geometryPosition, directLight );', 'uPtMin', 'uPtMax');
+  patch('getSpotLightInfo( spotLight, geometryPosition, directLight );', 'uSpotMin', 'uSpotMax');
+  return c;
+})();
+// The moon is a wide, faint source: its shadow map would draw a hard horizontal line of the eave across the walls. Facades take moonlight analytically instead;
+// the switch-over happens between sunset and moonrise, while the directional light is off, so nothing pops.
+const MOON_CUT = 'smoothstep(0.68, 0.88, uDusk)';
+const FACADE_LIGHTS = (() => { const k = 'getDirectionalLightInfo( directionalLight, directLight );'; if (!LIGHTS_BEGIN.includes(k)) throw new Error('materials_v4: sun marker not found'); return LIGHTS_BEGIN.replace(k, `${k} directLight.color *= 1.0 - ${MOON_CUT};`); })();
 const GLSL_SPEC = 'mix(0.35, 0.9, metalnessFactor) * (reflectedLight.directSpecular + reflectedLight.indirectSpecular)';
 const GLSL_CLEARCOAT = `
 #ifdef USE_CLEARCOAT
-  outgoingLight += 0.35 * material.clearcoat * (clearcoatSpecularDirect + clearcoatSpecularIndirect);
+  outgoingLight += 0.75 * material.clearcoat * (clearcoatSpecularDirect + clearcoatSpecularIndirect);
 #endif`;
+// Decoding of the 8-bit maps. The bake stores 1 - exp(-s * E): bright rooms sit on the flat shoulder of that curve, where ONE JPG step of ONE channel is up to 17 %
+// of its light. Decoding the channels on their own turns that noise into pink / green / orange stains, so the LEVEL is decoded from the luminance (three channels
+// averaged, shoulder rolled off) and the COLOUR is a neutral room tone that only takes a share of the baked hue where the map is far from saturation.
+const GLSL_DECODE = `
+uniform float uS;
+const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+vec3 decLM(vec3 t, vec3 tone, float hue, float gain) {
+  float y = dot(t, LUM), h = clamp(0.5 + 0.5 * (0.965 - y) / 0.05, 0.0, 1.0); y = mix(0.965, y, h) - 0.05 * h * (1.0 - h);
+  vec3 e = -log(1.0 - min(t, vec3(0.95))) / uS; vec3 c = clamp(e / max(dot(e, LUM), 1e-3), 0.5, 1.7);
+  return -log(1.0 - y) / uS * gain * mix(tone, c, hue * smoothstep(0.01, 0.06, y) * (1.0 - smoothstep(0.35, 0.80, y)));
+}`;
 const GLSL_BAKED = `{
-  float keep; vec3 glow = roomGlow(vWPosR, keep);
-  vec3 E = dec(texture2D(lightMap, vLightMapUv).rgb);
+  float keep; vec3 wn = inverseTransformDirection(normal, viewMatrix), glow = roomGlow(vWPosR, wn, keep);
+  vec3 E = decLM(texture2D(lightMap, vLightMapUv).rgb, TONE_DAY, 0.30, uGain.x); E /= 1.0 + 0.40 * dot(E, LUM);       // soft knee: table tops and bedding right under the studio fill keep their texture
   #ifdef HAS_DUSK
-  E = mix(E, dec(texture2D(lightMapDusk, vLightMapUv).rgb), uDusk);
+  E = mix(E, decLM(texture2D(lightMapDusk, vLightMapUv, 1.2).rgb, TONE_DUSK, 0.15, uGain.y), uDusk);
   #endif
-  outgoingLight = material.diffuseColor * (E * uKey * keep * uTint + glow * mix(1.0, 0.4, uDusk)) + ${GLSL_SPEC} + totalEmissiveRadiance;${GLSL_CLEARCOAT}
+  E += FLOOR;                                                                // faint fill: corners and unlit rooms stay readable
+  outgoingLight = material.diffuseColor * (E * KEY * keep * uTint + glow) + reflectedLight.directDiffuse + ${GLSL_SPEC} + totalEmissiveRadiance;${GLSL_CLEARCOAT}
+}
+`;
+// House facade (render + split stone). Its parts are spread over an outdoor atlas and the mis-exposed indoor basement atlas, so no map can make one even wall of
+// them: the ambient light is analytic (open sky + ground bounce, occlusion under the eaves), sun, shadows and lamps are live like everywhere else.
+const GLSL_FACADE = `{
+  float keep; vec3 wn = inverseTransformDirection(normal, viewMatrix), glow = roomGlow(vWPosR, wn, keep);
+  vec3 E = mix(vec3(0.66, 0.63, 0.59), vec3(0.25, 0.265, 0.32), uDusk) * mix(0.72, 1.10, wn.y * 0.5 + 0.5);
+  float eave = min(4.36 + 0.243 * vWPosR.x, 5.95 - 0.28 * vWPosR.x) - vWPosR.y;                                         // height below the two roof planes of the house
+  if (vWPosR.z > -8.0) E *= mix(0.62, 1.0, smoothstep(0.0, 1.1, eave));
+  E += MOON_CUT * vec3(0.13, 0.155, 0.23) * max(dot(wn, vec3(-0.520, 0.700, 0.490)), 0.0);                                // moonlight without the ruler-sharp eave shadow (FACADE_LIGHTS)
+  outgoingLight = material.diffuseColor * (E * uKeyOut * uTint + glow) + reflectedLight.directDiffuse + ${GLSL_SPEC} + totalEmissiveRadiance;
 }
 `;
 const GLSL_PROBE = `{
-  float keep; vec3 glow = roomGlow(vWPosR, keep);
-  float upN = inverseTransformDirection(normal, viewMatrix).y * 0.5 + 0.5;
-  vec3 E = mix(vec3(0.66, 0.61, 0.54), vec3(0.42, 0.33, 0.24), uDusk) * mix(0.42, 1.0, upN);
-  outgoingLight = material.diffuseColor * (E * uKey * keep * uTint + glow * mix(1.0, 0.4, uDusk)) + ${GLSL_SPEC} + totalEmissiveRadiance;${GLSL_CLEARCOAT}
+  float keep; vec3 wn = inverseTransformDirection(normal, viewMatrix), glow = roomGlow(vWPosR, wn, keep);
+  vec3 E = mix(vec3(0.74, 0.70, 0.63), vec3(0.34, 0.29, 0.23), uDusk) * mix(0.48, 1.0, wn.y * 0.5 + 0.5);
+  outgoingLight = material.diffuseColor * (E * uKey * keep * uTint + glow) + reflectedLight.directDiffuse + ${GLSL_SPEC} + totalEmissiveRadiance;${GLSL_CLEARCOAT}
 }
 `;
 // Exact caps: follow the view ray to the cut plane. If that point lies inside this solid's plan rectangle (vBox), the ray enters through the cut,
@@ -152,8 +216,8 @@ if (!gl_FrontFacing) {
 `;
 export function composePatch(m, extra) {
   if (extra) PX.set(m, { ...getPatch(m), ...extra });
-  const x = getPatch(m), rough30 = !!(m.userData && m.userData.rough30), baked = !!m.lightMap, probe = !baked && !!x.probe, cap = x.cap || null, lit = baked || probe;
-  const flags = (rough30 ? 'r' : '') + (baked ? (x.duskMap ? 'bd' : 'b') : '') + (probe ? 'p' : '') + (cap ? 'c' : '');
+  const x = getPatch(m), rough30 = !!(m.userData && m.userData.rough30), baked = !!m.lightMap, probe = !baked && !!x.probe && !x.facade, cap = x.cap || null, lit = baked || probe || (!baked && !!x.facade), pal = !!x.pal, out = !!x.outdoor, lawn = x.lawn || null, facade = !baked && !!x.facade;
+  const flags = (rough30 ? 'r' : '') + (baked ? (x.duskMap ? 'bd' : 'b') : '') + (probe ? 'p' : '') + (cap ? 'c' : '') + (pal ? 'v' : '') + (out ? (x.shell ? 's' : 'o') : '') + (lawn ? 'l' : '') + (facade ? 'f' : '');
   if (!flags) { m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => ''; return m; }
   m.onBeforeCompile = (sh) => {
     const inject = (stage, marker, code) => {
@@ -161,23 +225,40 @@ export function composePatch(m, extra) {
       sh[stage] = sh[stage].replace(marker, code);
     };
     if (rough30) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('roughnessFactor *= texelRoughness.g;', 'roughnessFactor *= mix(1.0, texelRoughness.g, 0.3);'));
-    if (!lit && !cap) return;
+    if (pal) {   // batched flat colours: roughness / metalness travel as a vertex attribute
+      inject('vertexShader', '#include <common>', '#include <common>\nattribute vec2 aRM; varying vec2 vRM;'); inject('vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvRM = aRM;');
+      inject('fragmentShader', '#include <common>', '#include <common>\nvarying vec2 vRM;');
+      inject('fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;'); inject('fragmentShader', '#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;');
+    }
+    if (lawn) {  // the lawn never pokes through beds, paths and paving: discarded exactly under their footprint; soft large-scale colour variation
+      sh.uniforms.uMask = lawn.mask; sh.uniforms.uMaskR = lawn.rect;
+      inject('fragmentShader', '#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec4 uMaskR;');
+      inject('fragmentShader', '#include <map_fragment>', `#include <map_fragment>
+        { vec2 mq = (vWPosR.xz - uMaskR.xy) / uMaskR.zw; if (all(greaterThan(mq, vec2(0.0))) && all(lessThan(mq, vec2(1.0))) && texture2D(uMask, mq).g > 0.75) discard;
+          float a = sin(vWPosR.x * 0.9 + sin(vWPosR.z * 0.7) * 1.4) * sin(vWPosR.z * 1.1 + 1.3) * 0.5 + 0.5, b = sin(vWPosR.x * 0.23 + 2.0) * sin(vWPosR.z * 0.31) * 0.5 + 0.5;
+          diffuseColor.rgb *= mix(vec3(0.80, 0.92, 0.74), vec3(1.12, 1.04, 0.92), a * 0.45 + b * 0.55); }`);
+    }
+    if (!lit && !cap && !lawn) return;
     inject('vertexShader', '#include <common>', '#include <common>\nvarying vec3 vWPosR;');
-    inject('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvWPosR = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    inject('vertexShader', '#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvWPosR = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\nvWPosR = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
     let head = lit ? GLSL_LIGHT : '\nvarying vec3 vWPosR;', body = '';
-    if (lit) for (const k of ['uKey', 'uDusk', 'uTint', 'uRoomMin', 'uRoomMax', 'uRoomPos', 'uRoomGlow', 'uRoomOff']) sh.uniforms[k] = LIGHT[k];
+    if (lit) inject('fragmentShader', '#include <lights_fragment_begin>', facade ? FACADE_LIGHTS : LIGHTS_BEGIN);
+    if (lit) for (const k of ['uKey', 'uKeyOut', 'uDusk', 'uTint', 'uZones', 'uRoomMin', 'uRoomMax', 'uRoomPos', 'uRoomGlow', 'uRoomOff', 'uSpotMin', 'uSpotMax', 'uPtMin', 'uPtMax']) sh.uniforms[k] = LIGHT[k];
     if (baked) {
       sh.uniforms.uS = LIGHT.uS;
-      head += '\nuniform float uS;\nvec3 dec(vec3 t) { return -log(1.0 - min(t, vec3(0.992))) / uS; }';
+      head += GLSL_DECODE;
       if (x.duskMap) { sh.uniforms.lightMapDusk = { value: x.duskMap }; head += '\n#define HAS_DUSK\nuniform sampler2D lightMapDusk;'; }
-      body += GLSL_BAKED;
-    } else if (probe) body += GLSL_PROBE;
+      sh.uniforms.uGain = out ? (x.shell ? LIGHT.uGainShell : LIGHT.uGainOut) : LIGHT.uGainIn; head += '\nuniform vec2 uGain;';
+      body += GLSL_BAKED.replace('KEY', out ? 'uKeyOut' : 'uKey').replace('TONE_DAY', out ? 'vec3(1.02, 1.0, 0.95)' : 'vec3(1.06, 0.995, 0.90)').replace('TONE_DUSK', out ? 'vec3(0.86, 0.93, 1.10)' : 'vec3(1.22, 0.97, 0.66)')
+        .replace('FLOOR', out ? 'mix(vec3(0.19, 0.184, 0.174), vec3(0.085, 0.092, 0.115), uDusk)' : 'mix(vec3(0.075, 0.073, 0.070), vec3(0.034, 0.035, 0.044), uDusk)');
+    } else if (facade) body += GLSL_FACADE.replace('MOON_CUT', MOON_CUT);
+    else if (probe) body += GLSL_PROBE;
     if (cap) { sh.uniforms.uCapY = cap.y; sh.uniforms.uJoin = cap.join; sh.uniforms.uCapColor = LIGHT.uCapColor; head += '\nvarying vec4 vBox; uniform float uCapY; uniform vec3 uCapColor; uniform vec4 uJoin; uniform mat4 projectionMatrix;';
       inject('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aBox; varying vec4 vBox;'); inject('vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvBox = aBox;'); body += GLSL_CAP; }
     inject('fragmentShader', '#include <common>', '#include <common>' + head);
     inject('fragmentShader', '#include <opaque_fragment>', body + '#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'r2' + flags;
+  m.customProgramCacheKey = () => 'r5' + flags;
   m.needsUpdate = true;
   return m;
 }
@@ -185,21 +266,10 @@ export function composePatch(m, extra) {
 export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
   const loader = new THREE.TextureLoader(manager);
   const texCache = new Map();
-  const photos = {};       // material name -> texture mapped 1:1
+  const photos = {}, tiled = {};       // file -> texture
   const sets = {};         // name -> { albedo, normal, rough, avg: Color(linear) }
   const lm = {}, lmd = {};           // atlas -> texture (lmd = dusk lightmap)
   let manifest = {}, meta = {};
-  let _mirrorEnv = null;
-  function mirrorEnv() {
-    if (_mirrorEnv) return _mirrorEnv;
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const g = cv.getContext('2d');
-    const gr = g.createLinearGradient(0, 0, 0, 128);
-    gr.addColorStop(0, '#f4f1ea'); gr.addColorStop(0.45, '#d9dde0'); gr.addColorStop(0.5, '#c4c2bb'); gr.addColorStop(1, '#8c8478');
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
-    const t = new THREE.CanvasTexture(cv); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
-    const pm = new THREE.PMREMGenerator(renderer); _mirrorEnv = pm.fromEquirectangular(t).texture; t.dispose(); pm.dispose();
-    return _mirrorEnv;
-  }
   const api = { sets, lm, lmd, get manifest() { return manifest; }, variants: new Map(), ember: null, glass: [], light: LIGHT, composePatch };
   api.proc = () => proc();
 
@@ -230,6 +300,7 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
 
   api.load = async () => {
     manifest = await (await fetch(LM_DIR + 'lightmap_manifest.json')).json();
+    for (const [k, a] of Object.entries(manifest)) { const c = THREE.PropertyBinding.sanitizeNodeName(k); if (c !== k) manifest[c] = a; }      // GLTFLoader strips '.' from node names
     meta = await (await fetch(LM_DIR + 'lightmap_meta.json')).json();
     LIGHT.uS.value = meta.s;
     const jobs = [];
@@ -241,7 +312,8 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
         sets[name] = { albedo, normal, rough, avg: averageColor(albedo.image) };
       })());
     }
-    for (const [name, [file]] of Object.entries(PHOTO)) jobs.push(loadTex(CUSTOM_DIR + file, { srgb: true, flipY: false, repeatWrap: false }).then((t) => { photos[name] = t; }));
+    for (const file of new Set(Object.values(PHOTO).map((r) => r[0]))) jobs.push(loadTex(CUSTOM_DIR + file, { srgb: true, flipY: false, repeatWrap: false }).then((t) => { photos[file] = t; }));
+    for (const file of new Set(Object.values(TILED).map((r) => r[0]))) jobs.push(loadTex(CUSTOM_DIR + file, { srgb: true }).then((t) => { tiled[file] = t; }));
     // glTF UV origin is top-left; Three's TextureLoader defaults flipY = true, so baked uv1 textures MUST use flipY = false.
     const dusk = new Set(meta.dusk || []);
     for (const a of new Set(Object.values(manifest))) {
@@ -278,8 +350,9 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
     // target roughness is the EFFECTIVE value: the roughnessMap is only gently blended (30%) so the surface never reads glossier than the target
     const target = opts.rough || (setName === 'beton_sterka' ? 0.76 : 0);
     if (target) { m.roughness = Math.min(1, target / 0.85); m.userData.rough30 = true; }
-    if (tint) tintTo(m, src.color, s.avg);
+    if (tint) { tintTo(m, src.color, s.avg); if (opts.dim) { m.color.r *= opts.dim[0]; m.color.g *= opts.dim[1]; m.color.b *= opts.dim[2]; } }
     else if (opts.mul) m.color.setRGB(...opts.mul, THREE.LinearSRGBColorSpace);
+    m.userData.batch = [setName, rep, rot, ns, target, opts.env || 1, m.metalness, src.side].join('|');      // same textures, different tint -> one draw call (cutaway.js)
     return m;
   }
 
@@ -301,7 +374,7 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
     if (LEAF[n]) {
       const t = P.leaf[n];
       const m = new THREE.MeshStandardMaterial({ name: n, map: t, side: THREE.DoubleSide, roughness: 0.55, metalness: 0 });
-      tintTo(m, src.color, averageColor(t.image), 1.8);
+      tintTo(m, src.color, averageColor(t.image), 1.8); if (n === 'Leaf_Bamboo_Green') m.color.multiply(new THREE.Color().setRGB(0.54, 0.46, 0.50, THREE.LinearSRGBColorSpace));      // deep matt green (ref_32)
       return m;
     }
     if (n === 'Fabric_Plaid_Green' || n === 'Duvet_Pattern_BW') {
@@ -314,12 +387,12 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
   }
 
   function special(src) {
-    const n = src.name;
+    const n = src.name.replace(/\.\d+$/, '');
     // Glass WITHOUT transmission (Round 1 perf): physical transmission forces a second full opaque render of the scene every frame
     // (it doubled draw calls + triangles). Thin architectural glass = low-opacity tint + env reflections reads the same at this scale.
     // Window + shower glass keep a tamed specular (no blown-out white sheet over the shower — critic P6).
     if (n === 'Glass_Railing') return phys({ name: n, color: 0xd2e6ea, transparent: true, opacity: 0.2, roughness: 0.06, specularIntensity: 0.5, metalness: 0, envMapIntensity: 1.0, side: THREE.DoubleSide, depthWrite: false });
-    if (n === 'Glass_Clear') return phys({ name: n, color: 0xd9e9ee, transparent: true, opacity: 0.16, roughness: 0.08, specularIntensity: 0.4, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+    if (n === 'Glass_Clear') return phys({ name: n, color: 0xd9e9ee, transparent: true, opacity: 0.12, roughness: 0.05, specularIntensity: 0.55, metalness: 0, envMapIntensity: 0.45, side: THREE.DoubleSide, depthWrite: false });
     if (n === 'Glass_Frosted') return phys({ name: n, color: 0xeef3f2, transparent: true, opacity: 0.72, roughness: 0.42, metalness: 0, sheen: 0.4, sheenColor: new THREE.Color(0xf4f7f6), sheenRoughness: 0.6, envMapIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
     // firebox glass: thin smoked glass WITHOUT transmission, so the animated corten flames (additive, behind it) stay visible
     if (n === 'Fireplace_Glass') return new THREE.MeshStandardMaterial({ name: n, color: 0x15161a, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 0.9 });
@@ -328,15 +401,25 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
     if (n === 'Fabric_Sheer_Curtain') return new THREE.MeshStandardMaterial({ name: n, color: 0xf6f1e6, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false });
     if (n === 'Fabric_Sheer_Warm') return new THREE.MeshStandardMaterial({ name: n, color: 0xf3c79c, roughness: 0.95, metalness: 0, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });   // peach / orange sheers (ref_24)
     if (n === 'Wardrobe_Panel_White') return phys({ name: n, color: 0xdfe3dc, roughness: 0.3, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.8 });   // back-lacquered milk glass of the sliding doors (ref_34)
-    if (PHOTO[n]) return new THREE.MeshStandardMaterial({ name: n, map: photos[n], color: new THREE.Color().setRGB(...PHOTO[n][2], THREE.LinearSRGBColorSpace), roughness: PHOTO[n][1], metalness: 0 });
+    if (PHOTO[n]) return new THREE.MeshStandardMaterial({ name: n, map: photos[PHOTO[n][0]], color: new THREE.Color().setRGB(...PHOTO[n][2], THREE.LinearSRGBColorSpace), roughness: PHOTO[n][1], metalness: 0 });
+    if (TILED[n]) { const [file, [w, h], rough, tint, rot = 0] = TILED[n]; return new THREE.MeshStandardMaterial({ name: n, map: scaled(tiled[file], [1 / w, 1 / h], rot), color: new THREE.Color().setRGB(...tint, THREE.LinearSRGBColorSpace), roughness: rough, metalness: 0, side: src.side }); }
+    // kitchen (r5_material_map.json): back-painted Lacobel glass, flat matte-cream uppers, brushed aluminium grips
+    if (n === 'Kitchen_Lacobel_Green') return phys({ name: n, color: 0x70c161, roughness: 0.04, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
+    if (n === 'Kitchen_Upper_Ivory') return new THREE.MeshStandardMaterial({ name: n, color: 0xebe6dd, roughness: 0.32, metalness: 0 });
+    if (n === 'Kitchen_Handle_Aluminium') return new THREE.MeshStandardMaterial({ name: n, color: 0xcdd0d4, roughness: 0.24, metalness: 0.88, envMapIntensity: 1.2 });
+    if (n === 'Kitchen_Counter_White') return new THREE.MeshStandardMaterial({ name: n, color: 0xe4e2dd, roughness: 0.28, metalness: 0 });
+    if (n === 'Firebrick_Ceramic') return new THREE.MeshStandardMaterial({ name: n, color: 0x1d1a18, roughness: 0.95, metalness: 0, side: src.side });          // sooty lining of the living-room insert (ref_38)
+    if (n === 'Table_Tier_Walnut') return new THREE.MeshStandardMaterial({ name: n, color: 0x63666a, roughness: 0.5, metalness: 0 });                            // lower tier of the coffee table is grey (ref_31)
+    if (n === 'TV_Screen_OLED') return new THREE.MeshStandardMaterial({ name: n, color: 0x0b0c10, roughness: 0.12, metalness: 0.08, envMapIntensity: 0.35 });
     if (n === 'Glass_Satin_Grey') return phys({ name: n, color: 0x9ba39f, roughness: 0.32, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.8 });     // satin sliding doors of the kutloch
-    if (n === 'Coat_Niche_Red_Glass') return phys({ name: n, color: 0xb81f1c, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9 });
+    // satin red back wall: seen at a grazing angle any environment mirror turns into a milky veil, so it only keeps the highlights of the real lamps
+    if (n === 'Coat_Niche_Red_Glass') return new THREE.MeshStandardMaterial({ name: n, color: 0xb81f1c, roughness: 0.42, metalness: 0, envMapIntensity: 0 });
+    if (n === 'Cane_Green') return new THREE.MeshStandardMaterial({ name: n, color: 0x76854a, roughness: 0.6, metalness: 0 });
     if (/^Chrome_Polished$/.test(n)) return Object.assign(src.clone(), { metalness: 0.95, roughness: 0.1 });
-    if (/^(Chrome_Brushed|Stainless_Brushed|Steel_Brushed|Alu_Brushed|Oven_Stainless|Fireplace_Insert_Steel|Solar_Alu_Frame|Tank_Silver|Zinc_Galvanised)$/.test(n)) {
+    if (/^(Chrome_Brushed|Stainless_Brushed|Steel_Brushed|Alu_Brushed|Uplight_Brushed_Steel|Oven_Stainless|Oven_Steel|Fireplace_Insert_Steel|Solar_Alu_Frame|Tank_Silver|Zinc_Galvanised)$/.test(n)) {
       const m = src.clone(); m.metalness = 0.92; m.roughness = THREE.MathUtils.clamp(src.roughness, 0.14, 0.28); m.envMapIntensity = 1.3; return m;
     }
-    // clean silvered architectural mirror: reflects a private soft gradient room (never the HDRI studio -> no tripod / softbox in the glass)
-    if (n === 'Mirror_Backlit') { const m = src.clone(); m.color.setHex(0xc9d3dc); m.metalness = 0.9; m.roughness = 0.1; m.envMap = mirrorEnv(); m.envMapIntensity = 0.45; return m; }
+    if (n === 'Mirror_Planar') { const m = src.clone(); m.color.setHex(0xaab2b8); m.metalness = 1; m.roughness = 0.12; m.envMapIntensity = 0.55; return m; }     // far / off-axis stand-in; mirrors.js swaps in the real reflection
     return null;
   }
 
@@ -352,7 +435,7 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
     if (out !== src) { out.userData = { ...src.userData, ...out.userData, src: src.name }; if (src.alphaMode) out.alphaMode = src.alphaMode; }
     if (out.name === 'Fireplace_Ember_Glow') { out.userData.baseEmissive = out.emissiveIntensity; api.ember = out; }
     if (/glass/i.test(out.name) && out.isMeshPhysicalMaterial) api.glass.push(out);
-    composePatch(out);
+    composePatch(out, out !== src && FACADE.test((out.userData.batch || '').split('|')[0]) ? { facade: true } : undefined);
     cache.set(key, out);
     return out;
   };
@@ -379,29 +462,57 @@ export function createMaterialsV4({ renderer, anisotropy = 8, manager }) {
     const v = mat.clone();
     v.name = mat.name; v.userData = { ...mat.userData, atlas };
     v.lightMap = lm[atlas]; v.aoMap = null;      // occlusion is already part of the baked irradiance
-    composePatch(v, lmd[atlas] ? { duskMap: lmd[atlas] } : {});
+    const shell = !OUTDOOR.has(atlas) && /^(Plaster_Ext_Cream|r4_facade|r4_sandstone|Garage_Door)/.test(mat.name);        // outer faces of the garage storey live in the indoor atlas
+    composePatch(v, { ...getPatch(mat), facade: false, outdoor: OUTDOOR.has(atlas) || shell, shell, ...(lmd[atlas] ? { duskMap: lmd[atlas] } : {}) });
     api.variants.set(key, v);
     return v;
   };
-  // indoor meshes without a lightmap (JS props, chrome, plants): same light model with a constant room irradiance instead of the realtime sun
+  // indoor meshes without a lightmap (chrome, plants): the same light model with a constant two-tone room irradiance
   api.probeTree = (root) => root.traverse((o) => {
     if (!o.isMesh) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.isMeshStandardMaterial && !m.lightMap && !m.transparent && !getPatch(m).probe) composePatch(m, { probe: true });
   });
   // dusk: 0 = Cycles day bake, 1 = Cycles blue-hour bake; key: exposure of the baked light; tint: grade of the baked light
-  api.setLight = ({ dusk, key, tint }) => {
+  api.setLight = ({ dusk, key, keyOut, tint }) => {
+    if (keyOut !== undefined) LIGHT.uKeyOut.value = keyOut;
     if (dusk !== undefined) DUSK.value = THREE.MathUtils.clamp(dusk, 0, 1);
     if (key !== undefined) LIGHT.uKey.value = key;
     if (tint) LIGHT.uTint.value.copy(tint);
   };
-  api.defineRoom = (i, { box: [x0, y0, z0, x1, y1, z1], pos, r = 2.4 }) => {
-    LIGHT.uRoomMin.value[i].set(x0, y0, z0); LIGHT.uRoomMax.value[i].set(x1, y1, z1); LIGHT.uRoomPos.value[i].set(...pos, 1 / (r * r));
+  /** zones = [{ box, pos, r, sy, rgb: [r, g, b] (bounce, 0 = off), off: 0..1 (baked dusk light to remove) }]; only the active ones reach the shader */
+  api.setZones = (zones) => {
+    let n = 0;
+    for (const z of zones) {
+      if (n >= ROOM_N) break;
+      if (z.rgb[0] + z.rgb[1] + z.rgb[2] < 0.002 && z.off < 0.01) continue;
+      LIGHT.uRoomMin.value[n].set(z.box[0], z.box[1], z.box[2]); LIGHT.uRoomMax.value[n].set(z.box[3], z.box[4], z.box[5]);
+      LIGHT.uRoomPos.value[n].set(z.pos[0], z.pos[1], z.pos[2], 1 / (z.r * z.r)); LIGHT.uRoomGlow.value[n].set(z.rgb[0], z.rgb[1], z.rgb[2], z.sy || 1); LIGHT.uRoomOff.value[n] = z.off; n++;
+    }
+    LIGHT.uZones.value = n; return n;
   };
-  const _gc = new THREE.Color();
-  // level 0..1 -> glow up to 0.25 (2700 K #ffb46b); 'dims' = the dusk bake contains this lamp, so switching it off darkens its zone
-  api.setRoomLevel = (i, level, { color = 0xffb46b, dims = true } = {}) => {
-    _gc.setHex(color).multiplyScalar(0.25 * THREE.MathUtils.clamp(level, 0, 1));
-    LIGHT.uRoomGlow.value[i].set(_gc.r, _gc.g, _gc.b); LIGHT.uRoomOff.value[i] = dims ? 0.62 * (1 - Math.min(1, level * 2.5)) : 0;
+  // The auto-exposure of a bake can be off (e.g. a reference atlas full of hidden faces), so the app measures what the VISIBLE surfaces received and scales the
+  // maps to the irradiance the scene is lit for. A correctly exposed bake (and the neutral placeholders) measures ~1.0 and is left alone. Meshes that were
+  // baked black (buried / flipped at bake time) lose their lightmap and are lit live instead. The JPGs themselves are never modified.
+  api.calibrate = (meshes) => {
+    const S = 1024, px = {}, lin = Float32Array.from({ length: 256 }, (_, i) => srgbToLin(i / 255)), s0 = LIGHT.uS.value;
+    const data = (t, key) => { if (!px[key]) { const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0, S, S); px[key] = g.getImageData(0, 0, S, S).data; } return px[key]; };
+    const REF = [['in', /^(Floor_1NP_Tile|Floor_2NP_Slab_\w+|Concrete_Column_\d|Roof_VaultCeiling_Liner|Ceiling_2NP_Flat|Garage_Floor_Laundry|Garage_Floor_Garage)$/], ['shell', /^Garage_Wall_(East_(Cladding|Out|GarOut)|North_Front)/], ['out', /^(Patio_West_Tiles|Driveway_Pavers|Wall_2NP_East_Ext|Sklep_Wall_Front_Up)/]];
+    const bag = { in: [[], []], shell: [[], []], out: [[], []] }, dark = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(); let rs = 9; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
+    for (const m of meshes) {
+      if (FLAT.test(m.name)) { manifest[m.name] = ''; continue; }
+      const u = m.geometry.attributes.uv1, at = u && api.atlasOf(m); if (!at || !lm[at]) continue; const p = m.geometry.attributes.position, ix = m.geometry.index, ref = REF.find((r) => r[1].test(m.name)), n = ix ? ix.count : p.count, step = Math.max(3, Math.floor(n / 3 / 400) * 3), D = data(lm[at], 'd' + at), K = lmd[at] ? data(lmd[at], 'k' + at) : null, day = []; let area = 0;
+      const E = (P, x, y) => { const o = (Math.min(S - 1, Math.max(0, Math.floor(y * S))) * S + Math.min(S - 1, Math.max(0, Math.floor(x * S)))) * 4, L = 0.2126 * lin[P[o]] + 0.7152 * lin[P[o + 1]] + 0.0722 * lin[P[o + 2]]; return -Math.log(1 - Math.min(L, 0.992)) / s0; };
+      for (let t = 0; t < n; t += step) {
+        const [a, b, c] = [0, 1, 2].map((q) => (ix ? ix.getX(t + q) : t + q)); A.fromBufferAttribute(p, a); B.fromBufferAttribute(p, b).sub(A); C.fromBufferAttribute(p, c).sub(A); const ar = B.cross(C).length() / 2; area += ar * (step / 3);
+        const cnt = ref ? Math.min(60, Math.ceil(ar * 12)) : 1; for (let q = 0; q < cnt; q++) { let r = rnd(), w = rnd(); if (r + w > 1) { r = 1 - r; w = 1 - w; } const x = u.getX(a) * (1 - r - w) + u.getX(b) * r + u.getX(c) * w, y = u.getY(a) * (1 - r - w) + u.getY(b) * r + u.getY(c) * w, e = E(D, x, y); day.push(e); if (ref) { bag[ref[0]][0].push(e); if (K) bag[ref[0]][1].push(E(K, x, y)); } }
+      }
+      day.sort((x, y) => x - y); if (area > 0.3 && day[Math.floor(day.length * 0.8)] < 0.012) { dark.push(m.name); manifest[m.name] = ''; if (m.parent && manifest[m.parent.name]) manifest[m.parent.name] = ''; }
+    }
+    for (const m of meshes) if (getPatch(m.material).facade && !INNER.has(api.atlasOf(m))) { manifest[m.name] = ''; if (m.parent && !m.parent.isMesh && manifest[m.parent.name]) manifest[m.parent.name] = ''; }
+    const q = (a, f) => { const b = a.filter((v) => v > 0.02).sort((x, y) => x - y); return b.length > 20 ? b[Math.floor(f * b.length)] : 0; }, k = (v, t) => (v > 0 && (v > t * 1.7 || v < t / 1.6) ? THREE.MathUtils.clamp(t / v, 0.02, 4) : 1);
+    const T = { in: [[0.7, 0.72], [0.7, 0.34]], shell: [[0.7, 0.62], [0.7, 0.14]], out: [[0.5, 0.50], [0.5, 0.15]] }, U = { in: LIGHT.uGainIn, shell: LIGHT.uGainShell, out: LIGHT.uGainOut }, report = { dark };
+    for (const g of Object.keys(T)) { const m = [0, 1].map((i) => q(bag[g][i], T[g][i][0])); U[g].value.set(k(m[0], T[g][0][1]), k(m[1], T[g][1][1])); report[g] = { measured: m.map((v) => +v.toFixed(3)), gain: U[g].value.toArray().map((v) => +v.toFixed(3)) }; }
+    return (api.calibration = report);
   };
   api.hasDusk = () => Object.keys(lmd).length > 0;
   return api;

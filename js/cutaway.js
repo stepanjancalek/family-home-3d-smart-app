@@ -3,6 +3,7 @@
 // proportions and are sliced at an exact height; the cut faces are painted flat by the 'cap' shader patch (materials_v4.js).
 // family_home.glb (LiDAR shell) is a FLAT list of named meshes. At runtime they are classified by name prefix
 // (floor / wall side / partition / roof / ground), then merged by material into a few dozen draw calls.
+// Draw calls: flat colours and same-texture tints are batched per group (vertex attributes), repeated garden plants become THREE.InstancedMesh.
 // Floors: 'ext' (whole estate, alias 'ALL'), 'sklep' (estate with the garden cellar opened), 'both' (1NP + 2NP together), '2NP' (with the kutloch), '1NP',
 // 'garage' (= the complete 1PP basement storey, aliases '1PP' / '0NP').
 import * as THREE from 'three';
@@ -56,11 +57,17 @@ function normalizeGeometry(g) {
 
 // ---- one clip plane per cut group. Materials are cloned per (material, plane) because clippingPlanes live on the material.
 // Capped = closed architectural solid: drawn double-sided, its visible inside becomes the flat section face.
-const NO_CAP = /glass|leaf|foliage|fabric|linen|duvet|towel|terry|curtain|mirror|rug|cane|led|glow|ember|chrome|steel|screen/i;
+const NO_CAP = /glass|leaf|foliage|fabric|linen|duvet|towel|terry|curtain|mirror|rug|cane|led|glow|ember|chrome|steel|screen|emissive|art_|nocap|CC0_|cloth|wire/i;
 let cutId = 0;
 function makeCut(top) { return { id: cutId++, plane: new THREE.Plane(new THREE.Vector3(0, -1, 0), UNCUT), uY: { value: UNCUT }, uJoin: { value: new THREE.Vector4(1e3, -1e3, -1e3, 1e3) }, cur: UNCUT, tgt: UNCUT, top }; }
 // the plane sits 4 mm low, so solids that END exactly at the cut height (garage walls, 1.42) are still sliced and capped
-const setCut = (c, y) => { c.cur = y; c.plane.constant = c.uY.value = y - 0.004; };
+const setCut = (c, y) => {      // a whole wall has no section face
+  const whole = y >= c.top - 1e-4 && c.top > 0; c.cur = y; c.plane.constant = c.uY.value = whole ? 1e3 : y - 0.004;
+  if (c.swap && whole !== c.whole) { c.whole = whole; for (const [mesh, plain, cut] of c.swap) mesh.material = whole ? plain : cut; }
+};
+// The cap shader writes gl_FragDepth: one depth per PIXEL, not per MSAA sample, so along every joint of two wall segments their bright hidden end faces win a few
+// samples and draw a dotted seam. Facades therefore use their plain material (sample-exact depth, early-Z) for as long as they are not sliced.
+const PLAIN = /^r4_(facade|sandstone)$/;
 const cutCache = new Map();
 function cutMat(mat, c, cap) {
   const key = mat.uuid + '|' + c.id + '|' + (cap ? 1 : 0);
@@ -71,6 +78,33 @@ function cutMat(mat, c, cap) {
   if (solid) m.side = THREE.DoubleSide;
   composePatch(m, { ...getPatch(mat), cap: solid ? { y: c.uY, join: c.uJoin } : null });
   cutCache.set(key, m); return m;
+}
+
+// ---- batching: (a) untextured flat colours share one 'palette' material, colour / roughness / metalness are vertex attributes;
+//               (b) materials that use the same texture set and only differ in tint share one material with a vertex colour.
+const KEEP = /^(Emissive_|LED_|Viessmann_LCD|Boiler_Fire|TV_Screen|Monitor|Oven_Clock|Keypad_LCD|PIR_Lens|Doorbell|Fireplace_|Mirror_|Glass_|Lawn_)/;
+const palCache = new Map(), white = new THREE.Color(1, 1, 1);
+function batchOf(mat) {
+  if (!mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial || mat.transparent || mat.alphaTest || mat.vertexColors || mat.envMap || KEEP.test(mat.name)) return null;
+  if (mat.emissive && mat.emissiveIntensity > 0 && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.001) return null;
+  const noCap = NO_CAP.test(mat.name), tail = `|${noCap ? 1 : 0}`;
+  if (mat.userData.batch) {
+    const key = mat.userData.batch + tail;
+    if (!palCache.has(key)) { const m = mat.clone(); m.userData = { ...mat.userData }; m.name = (noCap ? 'nocap_' : '') + mat.userData.batch.split('|')[0]; m.color.copy(white); m.vertexColors = true; composePatch(m, getPatch(mat)); palCache.set(key, m); }
+    return { mat: palCache.get(key), color: mat.color, rm: null };
+  }
+  if (mat.map || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.aoMap || mat.emissiveMap) return null;
+  const key = `pal|${mat.side}|${mat.metalness > 0.5 ? 1.25 : 1}${tail}`;
+  if (!palCache.has(key)) {
+    const m = new THREE.MeshStandardMaterial({ name: `${noCap ? 'nocap_' : ''}Palette${mat.metalness > 0.5 ? '_Metal' : ''}`, color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1, side: mat.side, envMapIntensity: mat.metalness > 0.5 ? 1.25 : 1 });
+    composePatch(m, { pal: true }); palCache.set(key, m);
+  }
+  return { mat: palCache.get(key), color: mat.color, rm: [mat.roughness, mat.metalness] };
+}
+function paint(g, b) {
+  const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { c[i * 3] = b.color.r; c[i * 3 + 1] = b.color.g; c[i * 3 + 2] = b.color.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  if (b.rm) { const a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = b.rm[0]; a[i * 2 + 1] = b.rm[1]; } g.setAttribute('aRM', new THREE.BufferAttribute(a, 2)); }
 }
 
 // Merge meshes into world-baked geometry, offset by pivotY. Groups by (material, lightmap atlas) so every baked mesh keeps its
@@ -91,8 +125,9 @@ function mergeInto(parent, meshes, pivotY, label, opts = {}) {
       for (let i = 0; i < n; i++) { a[i * 4] = b.min.x; a[i * 4 + 1] = b.min.z; a[i * 4 + 2] = b.max.x; a[i * 4 + 3] = b.max.z; }
       g.setAttribute('aBox', new THREE.BufferAttribute(a, 4));
     }
-    const key = m.material.uuid + '|' + atlas;
-    if (!byMat.has(key)) byMat.set(key, { mat: m.material, atlas, geos: [] });
+    const b = batchOf(m.material), mm = b ? b.mat : m.material; if (b) paint(g, b);
+    const key = mm.uuid + '|' + atlas;
+    if (!byMat.has(key)) byMat.set(key, { mat: mm, atlas, geos: [] });
     byMat.get(key).geos.push(g);
   }
   const out = [];
@@ -101,8 +136,8 @@ function mergeInto(parent, meshes, pivotY, label, opts = {}) {
     let useMat = mv4 ? mv4.variant(mat, atlas) : mat;
     // indoor meshes without a lightmap: constant room irradiance instead of the realtime sun (which would ignore roof and walls)
     if (opts.probe && !atlas && useMat.isMeshStandardMaterial && !useMat.transparent) { useMat = probeClone(useMat); }
-    if (opts.cut) useMat = cutMat(useMat, opts.cut, opts.cap !== false);
-    const mesh = new THREE.Mesh(geo, useMat);
+    const plain = useMat; if (opts.cut) useMat = cutMat(useMat, opts.cut, opts.cap !== false);
+    const mesh = new THREE.Mesh(geo, useMat); if (opts.cut && opts.cap !== false && PLAIN.test(mat.name)) (opts.cut.swap ||= []).push([mesh, plain, useMat]);
     mesh.name = `${label}:${mat.name}${atlas ? '@' + atlas : ''}`;
     const glass = mat.transparent || mat.transmission > 0 || /glass/i.test(mat.name);
     mesh.receiveShadow = !glass;
@@ -130,6 +165,18 @@ function pivotGroup(parent, y, name) {
   return g;
 }
 
+// repeated glTF meshes (scanned plants, rocks, patio chairs) -> one InstancedMesh per prototype; returns the meshes that stay single
+function instanceRepeats(parent, meshes, min = 2) {
+  const by = new Map(); for (const m of meshes) { const k = m.geometry.uuid + m.material.uuid; if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
+  const rest = [], inst = [];
+  for (const list of by.values()) {
+    if (list.length < min) { rest.push(...list); continue; }
+    const im = new THREE.InstancedMesh(list[0].geometry, list[0].material, list.length); im.name = 'Inst_' + list[0].name.replace(/^Terrain_/, '').replace(/\d+/, '');
+    list.forEach((m, i) => { m.updateWorldMatrix(true, false); im.setMatrixAt(i, m.matrixWorld); }); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.receiveShadow = true; parent.add(im); inst.push(im);
+  }
+  return { rest, inst };
+}
+
 export const FLOOR_ALIAS = { ALL: 'ext', all: 'ext', ext: 'ext', exterior: 'ext', both: 'both', BOTH: 'both', Both: 'both', '2NP': '2NP', '2np': '2NP', '1NP': '1NP', '1np': '1NP', garage: 'garage', '0NP': 'garage', '0np': 'garage', '1PP': 'garage', '1pp': 'garage', suteren: 'garage', areal: 'ext', sklep: 'sklep', cellar: 'sklep' };
 
 export function createCutaway(ctx, gltfScene) {
@@ -139,6 +186,8 @@ export function createCutaway(ctx, gltfScene) {
 
   const all = [];
   gltfScene.traverse((o) => { if (o.isMesh) all.push(o); });
+  // world bounds of named parts (3D picking, device pins) are taken before everything is merged
+  const nodeBox = (re) => { const b = new THREE.Box3(); for (const m of all) if (re.test(m.name)) { m.updateWorldMatrix(true, false); b.expandByObject(m); } return b.isEmpty() ? null : b; };
 
   const world = new THREE.Group();
   world.name = 'HouseShell';
@@ -162,6 +211,7 @@ export function createCutaway(ctx, gltfScene) {
   };
 
   // furniture of rooms that are closed most of the time: only drawn when somebody can look inside (saves ~110 draw calls outdoors, ~55 in 'both')
+  Object.assign(groups, { f1small: pivotGroup(groups.f1, 0, 'F1Small'), stairArt: pivotGroup(groups.spine, 0, 'SpineArt') });
   Object.assign(groups, { garFurn: pivotGroup(groups.garage, 0, 'FGarFurn'), kutFurn: pivotGroup(groups.kut, 0, 'FKutFurn'), skFurn: pivotGroup(groups.sk, 0, 'FSkFurn') });
 
   // cut groups. kind: 'side' (rear or front height, depends on the camera), 'part' (partitions), 'step' (wall below the 2NP West edge), 'tall' (always the rear height)
@@ -188,7 +238,9 @@ export function createCutaway(ctx, gltfScene) {
   const tall1 = pivotGroup(groups.f1, 0, 'Tall1'), tall2 = pivotGroup(groups.f2, 0, 'Tall2'), tallG = pivotGroup(groups.garage, 0, 'TallG');
   const cTall1 = addCut(tall1, 'tall', 'f1'), cTall2 = addCut(tall2, 'tall', 'f2'), cTallG = addCut(tallG, 'tall', 'garage');
 
-  const B = { step: [], f1: { fixed: [], part: [], sides: {} }, f2: { fixed: [], part: [], sides: {} }, garage: { fixed: [], part: [], sides: {} }, roof: [], balcony: [], ground: [], spine: [], kut: { fixed: [], sides: {} }, sk: { fixed: [], part: [], tall: [], sides: {} }, skRoof: [], skStair: [], garRoof: [], garFurn: [], kutFurn: [], skFurn: [], door: [], patioDoors: [], stairGlass: [], upper1: [], upper2: [] };
+  const B = { step: [], f1: { fixed: [], tall: [], part: [], sides: {} }, f2: { fixed: [], part: [], sides: {} }, garage: { fixed: [], part: [], sides: {} }, roof: [], balcony: [], ground: [], spine: [], kut: { fixed: [], sides: {} }, sk: { fixed: [], part: [], tall: [], sides: {} }, skRoof: [], skStair: [], garRoof: [], garFurn: [], kutFurn: [], skFurn: [], door: [], patioDoors: [], stairGlass: [], upper1: [], upper2: [], f1small: [], mirrors: [] };
+  const artSets = {};       // picture + frame: shown only while its host wall stands above it
+  const art = (key, host, m) => { (artSets[key] ||= { host, list: [] }).list.push(m); };
   const vacuumMeshes = [];
   for (const f of [B.f1, B.f2, B.garage, B.kut, B.sk]) for (const s of Object.keys(SIDE_N)) f.sides[s] = [];
   const sideOf = (n) => (/North/.test(n) ? 'front' : /South/.test(n) ? 'back' : /East/.test(n) ? 'east' : 'west');
@@ -196,6 +248,31 @@ export function createCutaway(ctx, gltfScene) {
   // Name-prefix classification. Exact rules first, generic prefixes after them.
   const classify = (m) => {
     const n = m.name;
+    // Round 5: photo-verified fixtures, devices, pictures, plants
+    if (/^Mirror_/.test(n)) return B.mirrors.push(m);
+    if (/^Roborock_Qrevo2_Robot/.test(n)) return vacuumMeshes.push(m);            // the only moving part; the dock stays put
+    if (/^Art_/.test(n)) { const k = n.split('_').slice(0, 3).join('_'); return art(k, /Rainbow|Diamond|Vertical/.test(n) ? 'spine' : /Master/.test(n) ? 'east2' : /Horizontal/.test(n) ? 'back1' : 'part1', m); }
+    if (/^Light_(Entry_Ceiling|Kitchen_Ceiling|WC_Ceiling)/.test(n)) return B.upper1.push(m);
+    if (/^Light_(Dining_Linear|Living_Ceiling|Stair_Sconces)/.test(n)) return B.f1.tall.push(m);      // pendants stay in the open maquette, their cords end at the section plane
+    if (/^Light_Stair_(Steps|Picture)/.test(n)) return B.spine.push(m);
+    if (/^Light_(Mezz_Ceiling|2NP_Hall|Master_Ceiling|Bath_Ceiling|Kids[12]_Ceiling)/.test(n)) return B.upper2.push(m);
+    if (/^Light_Bath_Mirror/.test(n)) return B.f2.sides.east.push(m);
+    if (/^Light_Master_Bedside/.test(n)) return B.f2.fixed.push(m);
+    if (/^Light_Kutloch/.test(n)) return B.kutFurn.push(m);
+    if (/^Light_1PP_/.test(n)) return B.garRoof.push(m);
+    if (/^Light_Cellar_Lower/.test(n)) return B.skFurn.push(m);
+    if (/^Light_Cellar_Upper/.test(n)) return B.skRoof.push(m);
+    if (/^Light_Ext_/.test(n)) return B.ground.push(m);
+    if (/^Light_/.test(n)) return B.f1.fixed.push(m);
+    if (/^Sec_PIR/.test(n)) return B.upper1.push(m);
+    if (/^Sec_/.test(n)) return B.f1.part.push(m);
+    if (/^(PingPong_Pipes|Boiler_Pipes|Garage_Opener)/.test(n)) return B.garRoof.push(m);               // hung under the slab
+    if (/^Garage_ToolWall/.test(n)) return B.garage.sides.east.push(m);
+    if (/^(PingPong_|Laundry_|Boiler_|Garage_(ToolWall|Breaker|Firewood|SteelShelf|ShelfThings))/.test(n)) return B.garFurn.push(m);
+    if (/^Sprinkler_/.test(n)) return B.ground.push(m);
+    if (/^Plant_(Gallery|Landing|Master)/.test(n)) return B.f2.fixed.push(m);
+    if (/^Garage_Sectional_Door/.test(n)) return B.door.push(m);
+    if (/^(LR_CoffeeTable_Things|LR_FigurineShelf_(Wood|Wire|Fig)|Kitchen_Counter_Life|Kitchen_(Induction|Sink|Oven|Microwave|East_Handles)|Dining_Placemat|GuestWC_(Bowl|Seat|Lid|Fittings|Plant)|LR_Firewood|LR_Sofa_(Feet|Hinge)|Floor_1NP_(Skirting|Trim)|Roborock_|LR_SnakePlant_._Soil|Plant_Sofa)/.test(n)) return B.f1small.push(m);   // invisible from the garden
     // Round 4: kutloch, garden cellar, basement
     if (/^Kutloch_Wall_/.test(n)) return B.kut.sides[sideOf(n.replace(/^Kutloch_Wall_/, ''))].push(m);
     if (/^Kutloch_/.test(n)) return (/^Kutloch_Floor/.test(n) ? B.kut.fixed : B.kutFurn).push(m);
@@ -211,7 +288,7 @@ export function createCutaway(ctx, gltfScene) {
     if (/^Basement_Door_/.test(n)) return B.garage.part.push(m);
     if (/^Basement_(BlueTiles|YellowWall)/.test(n)) return B.garage.sides.east.push(m);
     if (/^Stair_Down_Step/.test(n)) return B.garage.fixed.push(m);
-    if (/^(Basement_|Garage_Car_)/.test(n)) return B.garFurn.push(m);
+    if (/^Basement_/.test(n)) return B.garFurn.push(m);
     if (/^Back_Balc_/.test(n)) return B.balcony.push(m);                        // South balcony deck + railing: exterior only
     if (/^Front_Attic_Win_/.test(n)) return B.roof.push(m);                     // window of the timber gable
     if (/^Front_Stone_Pier/.test(n)) return B.ground.push(m);                   // 3.9 m sandstone entrance pier
@@ -227,7 +304,6 @@ export function createCutaway(ctx, gltfScene) {
     if (/^West_Chimney_/.test(n)) return B.ground.push(m);
     if (/^Front_Timber_Cladding/.test(n)) return B.roof.push(m);                // timber gable cladding above the 2.5 m walls: roof context                    // exterior chimney stack: never floats over the 1NP diorama
     if (/^Patio_Sliding_Doors/.test(n)) return B.patioDoors.push(m);
-    if (/^LR_RobotVacuum/.test(n)) return vacuumMeshes.push(m);   // the baked robot vacuum is animated by furnishing.js (smart-home device)
     if (/^(Terrain_|Driveway_|Entry_|Walkway_|Patio_|SklepYard_|Kulna_|West_Outdoor_)/.test(n)) return B.ground.push(m);   // garden, paths, lower patio + upper terrace, kulna, outdoor fireplace: hidden in Studio Diorama
     if (/^Balc_Door_/.test(n)) return B.f2.sides.front.push(m);
     if (/^Balc_/.test(n)) return B.balcony.push(m);
@@ -264,7 +340,8 @@ export function createCutaway(ctx, gltfScene) {
   const split = (list, h) => { const lo = [], hi = []; for (const m of list) { m.updateWorldMatrix(true, false); (box3.setFromObject(m).max.y > h - 0.01 ? hi : lo).push(m); } return [lo, hi]; };
   const [f1lo, f1hi] = split(B.f1.fixed, CUT.f1.rear), [f2lo, f2hi] = split(B.f2.fixed, CUT.f2.rear), [gLo, gHi] = split(B.garage.fixed, CUT.garage.rear);
   mk(groups.f1, f1lo, 'F1fixed', { probe: true, rank: 2 });
-  mk(tall1, f1hi, 'F1tall', { probe: true, cut: cTall1, rank: 1 });
+  mk(tall1, [...f1hi, ...B.f1.tall], 'F1tall', { probe: true, cut: cTall1, rank: 1 });
+  mk(groups.f1small, B.f1small, 'F1small', { probe: true, rank: 3 });
   mk(part1, B.f1.part, 'F1part', { probe: true, cut: cPart1 });
   mk(step1, B.step, 'F1step', { probe: true, cut: cStep1 });
   for (const s of Object.keys(SIDE_N)) mk(sides1[s], B.f1.sides[s], `W1_${s}`, { probe: true, cut: sides1[s].userData.cut });
@@ -294,10 +371,23 @@ export function createCutaway(ctx, gltfScene) {
   mergeInto(groups.upper1, B.upper1, 0, 'Upper1', { mv4, probe: true });
   mergeInto(groups.upper2, B.upper2, 0, 'Upper2', { mv4, probe: true });
   mk(groups.balcony, B.balcony, 'Balcony', { rank: 4 });
-  mk(groups.exterior, B.ground, 'Ground', { rank: 4 });
+  // garden: plants / rocks / patio chairs share their glTF meshes -> InstancedMesh; the rest merges by material
+  const lawnMesh = B.ground.find((m) => m.name === 'Terrain_Lidar_Mesh');
+  const isPlant = (m) => /^(CC0_|TRIPO_)/.test(m.material.name);
+  const { rest: ground, inst: plants } = instanceRepeats(groups.exterior, B.ground.filter((m) => m !== lawnMesh && isPlant(m)));
+  const footprint = B.ground.filter((m) => /^(Driveway_|Entry_|Walkway_|Patio_|SklepYard_|West_|Front_Stone|Terrain_(Bed_|Mulch_Ring|Gravel_[WC]|Cobbles|Woodpile|LogRows|GardenProps|Meter_Pillar|East_Timber|Bench|PlantRing))/.test(m.name));
+  const paved = B.ground.filter((m) => /^(Driveway_(Pavers|Road$|Entry_Path|Front_Strip|West_Path)|Walkway_|Patio_West_Tiles|SklepYard_(Patio|Terrace|Landing)|Terrain_Bed_|Terrain_Mulch_Ring|Terrain_Gravel_[WC])/.test(m.name));
+  mk(groups.exterior, [...B.ground.filter((m) => m !== lawnMesh && !isPlant(m)), ...ground], 'Ground', { rank: 4 });
+  const [lawn] = mergeInto(groups.exterior, [lawnMesh], 0, 'Lawn', { mv4 });
   mk(groups.patioDoors, B.patioDoors, 'PatioDoors', { probe: true, cut: sides1.west.userData.cut });
   const heightOf = (c) => { box3.makeEmpty(); c.group.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); box3.union(o.geometry.boundingBox); } }); return box3.isEmpty() ? 0 : box3.max.y; };
   for (const c of cuts) c.top = heightOf(c) + 0.02;                             // an uncut group animates from its own top edge
+
+  // pictures
+  const hosts = { spine: [groups.stairArt, cSpine], east2: [sides2.east, sides2.east.userData.cut], back1: [sides1.back, sides1.back.userData.cut], part1: [part1, cPart1] };
+  const pictures = Object.entries(artSets).map(([k, a]) => { const [parent, cut] = hosts[a.host], g = pivotGroup(parent, 0, k); mergeInto(g, a.list, 0, k, { mv4, probe: true }); return { g, cut, top: new THREE.Box3().setFromObject(g).max.y }; });
+  const mirrorHost = { Mirror_Vestibule: [part1, cPart1], Mirror_TV_Console: [groups.f1, null], Mirror_Bathroom: [sides2.east, sides2.east.userData.cut] };
+  const mirrorQuads = B.mirrors.map((m) => { const [parent, cut] = mirrorHost[m.name] || [groups.f1, null]; const [mesh] = mergeInto(parent, [m], 0, m.name, { mv4, probe: true, cut, cap: false }); return { name: m.name, mesh, parent, cut }; });
 
   // roof: tile planes stay individual shadow casters; gables / ceilings merge by material
   {
@@ -313,25 +403,29 @@ export function createCutaway(ctx, gltfScene) {
     mergeInto(groups.roof, rest, 0, 'Roof', { mv4 });
   }
 
-  // garage door: rolls up into the head (scale Y about its top edge) -> never pokes into the 2NP rooms above
-  const DOOR_TOP = 0.965;
-  const doorScale = pivotGroup(groups.garage, 0, 'DoorScale');
-  const hinge = new THREE.Group(); hinge.name = 'DoorHinge';
-  hinge.position.set(0, DOOR_TOP, 0);
-  doorScale.add(hinge);
-  const doorMeshesNew = [];
-  B.door.forEach((m) => {
-    m.updateWorldMatrix(true, false);
-    const atlas = mv4 ? mv4.atlasOf(m) : '';
-    const g = normalizeGeometry(m.geometry.clone()); if (!atlas) g.deleteAttribute('uv1');
-    g.applyMatrix4(m.matrixWorld);
-    g.computeBoundingBox(); { const b = g.boundingBox, n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([b.min.x, b.min.z, b.max.x, b.max.z], i * 4); g.setAttribute('aBox', new THREE.BufferAttribute(a, 4)); }
-    g.translate(0, -DOOR_TOP, 0);
-    const mesh = new THREE.Mesh(g, cutMat(mv4 ? mv4.variant(m.material, atlas) : m.material, sidesG.front.userData.cut, true));
-    mesh.name = m.name; mesh.receiveShadow = true;
-    hinge.add(mesh); doorMeshesNew.push(mesh);
-  });
-  const door = { hinge, open: 0, target: 0, moving: false, meshes: doorMeshesNew };
+  // sectional garage door: four panels run up the side tracks, round the curve and back along the ceiling (3.0 .. 5.65 m wide opening)
+  const TRACK = { zDoor: 7.157, bend: 0.80, r: 0.21 };                              // curve starts at Y 0.80, horizontal run at Y 1.01 under the slab
+  const doorRoot = pivotGroup(groups.garage, 0, 'GarageDoor'), sections = [0, 1, 2, 3].map((i) => ({ g: pivotGroup(doorRoot, 0, `GarageDoor_S${i}`), y: -1.112 + 0.516 * i + 0.258, list: [] }));
+  for (const m of B.door) {
+    const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()).y;
+    sections.reduce((p, q) => (Math.abs(q.y - c) < Math.abs(p.y - c) - 1e-4 ? q : p)).list.push(m);
+  }
+  const doorMeshes = [];
+  for (const q of sections) {
+    const out = mergeInto(q.g, q.list, 0, q.g.name, { mv4, probe: true, cut: sidesG.front.userData.cut });
+    for (const m of out) { m.geometry.translate(0, -q.y, -TRACK.zDoor); m.receiveShadow = true; doorMeshes.push(m); }
+  }
+  const poseDoor = (open) => {
+    const lift = 2.10 * open, arc = TRACK.r * Math.PI / 2;
+    for (const q of sections) {
+      const s0 = q.y + lift - TRACK.bend;
+      if (s0 <= 0) { q.g.position.set(0, q.y + lift, TRACK.zDoor); q.g.rotation.x = 0; }
+      else if (s0 < arc) { const t = s0 / TRACK.r; q.g.position.set(0, TRACK.bend + TRACK.r * Math.sin(t), TRACK.zDoor - TRACK.r * (1 - Math.cos(t))); q.g.rotation.x = -t; }
+      else { q.g.position.set(0, TRACK.bend + TRACK.r, TRACK.zDoor - TRACK.r - (s0 - arc)); q.g.rotation.x = -Math.PI / 2; }
+    }
+  };
+  poseDoor(0);
+  const door = { root: doorRoot, open: 0, target: 0, moving: false, meshes: doorMeshes, stop() { this.target = this.open; } };
 
   // -------- bright window cards: a soft daylight / twilight gradient 0.4 m behind the panes (only while the garden is hidden)
   // [side, floor, opening u0, u1, y0, y1] — u runs along the wall (Z for West / East, X for North / South)
@@ -388,7 +482,7 @@ export function createCutaway(ctx, gltfScene) {
   lid.material.color = LIGHT.uCapColor.value; lid.position.set(2.235, CUT.f2.part, -2.285); lid.name = 'WardrobeLid'; world.add(lid);
   let floor = 'ext';
   let cutawayEnabled = true;                       // false = interior full view: every floor + roof, nothing cut
-  const state = { floor, animating: false, wallsMoving: false, interiorFullView: false };
+  const state = { floor, animating: false, wallsMoving: false, interiorFullView: false, inside: false };
   let lastKey = '';
   const listeners = [];
 
@@ -410,15 +504,14 @@ export function createCutaway(ctx, gltfScene) {
   const isCut = (c) => c.tgt < cutOf(c.floor).rear - 0.01;
 
   function applyVisibility() {
-    const full = !cutawayEnabled, studio = !isOutdoor(floor), only2 = studio && floor === '2NP', key = floor === 'sklep' ? 'ext' : floor;
+    const full = !cutawayEnabled, studio = !isOutdoor(floor) && !full, only2 = studio && floor === '2NP', key = floor === 'sklep' ? 'ext' : floor;
     for (const t of toggles) t.obj.visible = full || t.showOn.includes(key);
     if (floor === 'sklep' && !full) groups.skRoof.visible = groups.skStair.visible = false;
     if (studio) groups.sk.visible = groups.skRoof.visible = groups.skStair.visible = false;   // the cellar stands in the garden, never on the studio table
-    groups.garFurn.visible = full || floor === '1NP' || floor === 'garage' || (isOutdoor(floor) && (door.open > 0 || door.target > 0));
-    groups.kutFurn.visible = full || floor === '2NP';
-    groups.skFurn.visible = full || floor === 'sklep';
+    groups.garFurn.visible = full || state.inside || floor === '1NP' || floor === 'garage' || (isOutdoor(floor) && (door.open > 0 || door.target > 0));
+    groups.kutFurn.visible = full || state.inside || floor === '2NP';
+    groups.skFurn.visible = full || state.inside || floor === 'sklep';
     if (only2) for (const g of [groups.f1, groups.garage, groups.spine, groups.patioDoors, groups.stairGlass, groups.garRoof, groups.upper1]) g.visible = false;   // 2NP is its own slab, also in the full view
-    if (full && studio) groups.balcony.visible = false;
     groups.exterior.visible = !studio;             // Studio Diorama: no terrain, drive or patio — the house sits alone on the table
     lid.visible = !full && (floor === '2NP' || floor === 'both');
     state.studio = studio;
@@ -443,13 +536,13 @@ export function createCutaway(ctx, gltfScene) {
   }
   setFloor('ext', true);
 
-  // baked robot vacuum -> its own pivot so furnishing.js can drive it (smart-home device); origin = footprint centre on the floor
+  // robot vacuum: its own node (origin = centre of the robot, forward = +X), driven by vacuum.js
   const vacuum = (() => {
     if (!vacuumMeshes.length) return null;
-    const box = new THREE.Box3(); vacuumMeshes.forEach((m) => box.expandByObject(m));
-    const c = box.getCenter(new THREE.Vector3()); const grp = new THREE.Group(); grp.name = 'RobotVacuum'; grp.position.set(c.x, 0, c.z); groups.f1.add(grp);
-    for (const m of vacuumMeshes) { m.updateWorldMatrix(true, false); const g = normalizeGeometry(m.geometry.clone()); g.deleteAttribute('uv1'); g.applyMatrix4(m.matrixWorld); g.translate(-c.x, 0, -c.z); const mesh = new THREE.Mesh(g, mv4 ? mv4.upgrade(m.material, m.name) : m.material); mesh.name = m.name; grp.add(mesh); }
-    return { group: grp, x: c.x, z: c.z };
+    const src = vacuumMeshes[0]; src.updateWorldMatrix(true, false); const p = new THREE.Vector3().setFromMatrixPosition(src.matrixWorld);
+    const grp = new THREE.Group(); grp.name = 'RobotVacuum'; grp.position.copy(p); groups.f1.add(grp);
+    for (const m of mergeInto(grp, vacuumMeshes, 0, 'Robot', { mv4, probe: true })) m.geometry.translate(-p.x, -p.y, -p.z);
+    return { group: grp, x: p.x, y: p.y, z: p.z };
   })();
 
   function update(dt, camera, target) {
@@ -467,21 +560,21 @@ export function createCutaway(ctx, gltfScene) {
       }
       for (const c of cards) c.place(!cutawayEnabled);
       const storey = { f1: floor === '1NP' || floor === 'both', f2: floor === '2NP' || floor === 'both', garage: floor === '1NP' || floor === 'garage' };
-      for (const c of cards) c.m.visible = !isOutdoor(floor) && (!cutawayEnabled || (storey[c.floor] && c.cut.tgt >= cutOf(c.floor).rear - 0.001));
+      for (const c of cards) c.m.visible = cutawayEnabled && !isOutdoor(floor) && ((storey[c.floor] && c.cut.tgt >= cutOf(c.floor).rear - 0.001));
     }
     const k = 1 - Math.exp(-dt * 7), was = state.wallsMoving;
     let moving = false;
     for (const c of cuts) if (c.cur !== c.tgt) { const y = c.cur + (c.tgt - c.cur) * k; if (Math.abs(y - c.tgt) < 0.004) setCut(c, c.tgt); else { setCut(c, y); moving = true; } }
     state.wallsMoving = moving;
     if (lid.visible) lid.position.y = cPart2.cur + 0.002;
+    for (const a of pictures) a.g.visible = a.cut.cur >= a.top;
     if (was && !moving) listeners.forEach((fn) => fn('settled', null));
 
     if (door.open !== door.target) {
       const dir = Math.sign(door.target - door.open);
-      door.open = THREE.MathUtils.clamp(door.open + dir * dt / 3.2, 0, 1);
+      door.open = THREE.MathUtils.clamp(door.open + dir * Math.min(dt / 6, Math.abs(door.target - door.open)), 0, 1);
       if (Math.abs(door.open - door.target) < 1e-4) { door.open = door.target; applyVisibility(); listeners.forEach((fn) => fn('door', door.open)); }
-      const e = door.open * door.open * (3 - 2 * door.open);
-      door.hinge.scale.y = Math.max(1 - 0.96 * e, 0.001);
+      poseDoor(door.open);
       door.moving = door.open !== door.target;
     }
   }
@@ -490,18 +583,17 @@ export function createCutaway(ctx, gltfScene) {
   function clip(root, floorKey) { const c = { f1: cTall1, f2: cTall2, garage: cTallG }[floorKey]; root.traverse((o) => { if (o.isMesh) { o.material = cutMat(o.material, c, false); o.userData.cut = c; } }); }
   // first opaque hit that is not cut away (raycasts know nothing about clip planes)
   const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+  const occluders = struct.filter((m) => (m.userData.castRank || 0) < 2);          // walls, partitions, roof: furniture never blocks a tap
   function firstHit(ray) {
-    for (const h of ray.intersectObjects(struct.filter(shown), false)) { const c = h.object.userData.cut; if (!c || h.point.y <= c.cur + 1e-3) return h; }
+    for (const h of ray.intersectObjects(occluders.filter(shown), false)) { const c = h.object.userData.cut; if (!c || h.point.y <= c.cur + 1e-3) return h; }
     return null;
   }
 
-  // shell first (walls, partitions, roof), then tall items, then furniture
-  const MAX_CASTERS = 120;                       // the shadow map is only refreshed on changes, hidden groups cost nothing
-  struct.sort((a, b) => (a.userData.castRank || 0) - (b.userData.castRank || 0));
-  struct.slice(0, MAX_CASTERS).forEach((m) => { m.castShadow = true; });
-
   return {
-    world, groups, sides, cuts, clip, firstHit, door, vacuum, update, setFloor, setCutawayEnabled, state, struct, BASE_Y,
+    world, groups, sides, cuts, clip, firstHit, door, vacuum, update, setFloor, setCutawayEnabled, state, struct, BASE_Y, nodeBox, mirrorQuads, plants, lawn, footprint, paved,
+    cutMat, shown, source: all,
+    setInside(on) { if (state.inside === !!on) return; state.inside = !!on; applyVisibility(); },
+    setDoor(v) { door.target = THREE.MathUtils.clamp(v, 0, 1); applyVisibility(); listeners.forEach((fn) => fn('doorStart', door.target)); },
     setInteriorFullView(on) { setCutawayEnabled(!on); },
     get cutawayEnabled() { return cutawayEnabled; },
     get floor() { return floor; },

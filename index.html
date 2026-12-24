@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#d8d0c7">
+<meta name="theme-color" content="#1b1a19">
 <title>Rodinný dům Hošťálková · Chytrý dům</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b0d'/%3E%3Cpath d='M12 32 32 14l20 18v18H38V38H26v12H12z' fill='%23ffb45a'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b1a19'/%3E%3Cpath d='M12 32 32 14l20 18v18H38V38H26v12H12z' fill='%23ffc27a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 <script type="importmap">
 {
@@ -27,111 +27,51 @@
   </div>
 </div>
 
+<div id="pinLayer" aria-label="Zařízení"></div>
+
 <header class="hud-top">
-  <div id="telemetry" class="pill glass" aria-live="polite">
-    <b>Rodinný dům Hošťálková</b>
-    <span id="tOn">Zapnuto 0</span>
-    <span id="tTemp">21,0 °C</span>
-    <span id="tKw">0,20 kW</span>
+  <div class="brand glass">
+    <div class="brand-id"><b>Rodinný dům Hošťálková</b><span id="telemetry" aria-live="off"></span></div>
+    <nav class="tools" aria-label="Panely">
+      <button type="button" id="btnLights" aria-expanded="false" aria-controls="panelLights"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3ZM9.8 19h4.4M10.6 21.5h2.8"/></svg><span>Osvětlení</span></button>
+      <button type="button" id="btnSystems" aria-expanded="false" aria-controls="panelSystems"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Systémy</span></button>
+      <button type="button" id="btnPins" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21s6.5-5.8 6.5-11A6.5 6.5 0 0 0 5.5 10c0 5.2 6.5 11 6.5 11Z"/><circle cx="12" cy="10" r="2.2"/></svg><span>Štítky</span></button>
+    </nav>
+  </div>
+  <div class="time glass" role="group" aria-label="Denní doba">
+    <div class="time-now"><i id="sunIcon" aria-hidden="true"></i><output id="clock" for="timeSlider">14:30</output><small id="sunInfo"></small></div>
+    <input type="range" id="timeSlider" min="5.5" max="21" step="0.05" value="14.5" aria-label="Čas">
+    <div class="time-presets" id="timePresets">
+      <button type="button" data-time="7.25">Ráno</button><button type="button" data-time="13">Den</button><button type="button" data-time="19.4">Soumrak</button><button type="button" data-time="20.9">Noc</button>
+    </div>
   </div>
 </header>
 
-<div id="pinLayer" aria-label="Zařízení"></div>
+<section id="roomCard" class="room glass" aria-live="polite" hidden></section>
+<section id="deviceCard" class="card glass" aria-live="polite" hidden></section>
 
-<section id="deviceCard" class="card glass" aria-live="polite" hidden>
-  <header>
-    <div>
-      <div class="card-room" id="cardRoom"></div>
-      <h2 id="cardName"></h2>
-    </div>
-    <button type="button" id="cardClose" class="icon-btn" aria-label="Zavřít">×</button>
-  </header>
-  <div class="card-body">
-    <button type="button" id="cardToggle" class="switch" role="switch" aria-checked="false"><i></i></button>
-    <div class="card-state" id="cardState">Vypnuto</div>
-  </div>
-  <label class="card-slider" id="cardSliderWrap">
-    <span id="cardSliderLabel">Jas</span>
-    <input type="range" id="cardSlider" min="0" max="100" value="80">
-    <output id="cardSliderOut">80 %</output>
-  </label>
-  <div class="card-actions" id="cardActions"></div>
-</section>
+<aside id="panelLights" class="panel glass" aria-label="Osvětlení" aria-hidden="true"></aside>
+<aside id="panelSystems" class="panel glass" aria-label="Systémy" aria-hidden="true"></aside>
 
 <footer class="hud-bottom">
-  <div id="dock" class="dock glass">
-    <nav id="roomBar" class="rooms" aria-label="Místnosti" aria-hidden="true">
-      <button type="button" data-room="areal" data-on="ext sklep" hidden>Celý areál</button>
-      <button type="button" data-room="exterior" data-on="ext sklep" hidden>Dům z ulice</button>
-      <button type="button" data-room="patio" data-on="ext sklep" hidden>Terasa</button>
-      <button type="button" data-room="balcony" data-on="ext sklep" hidden>Balkon</button>
-      <button type="button" data-room="zahrada" data-on="ext sklep" hidden>Zahrada</button>
-      <button type="button" data-room="sklepkulna" data-on="ext sklep" hidden>Sklep &amp; Kůlna</button>
-      <button type="button" data-room="sklep" data-on="ext sklep" hidden>Uvnitř sklepa</button>
-      <button type="button" data-room="living" data-on="1NP both" hidden>Obývací pokoj</button>
-      <button type="button" data-room="kitchen" data-on="1NP both" hidden>Kuchyně</button>
-      <button type="button" data-room="mezzanine" data-on="2NP both" hidden>Galerie</button>
-      <button type="button" data-room="master" data-on="2NP both" hidden>Ložnice</button>
-      <button type="button" data-room="bath" data-on="2NP both" hidden>Koupelna</button>
-      <button type="button" data-room="study" data-on="2NP both" hidden>Dětský pokoj 1</button>
-      <button type="button" data-room="green" data-on="2NP both" hidden>Dětský pokoj 2</button>
-      <button type="button" data-room="kutloch" data-on="2NP" hidden>Kutloch</button>
-      <button type="button" data-room="garage" data-on="garage" hidden>Garáž</button>
-      <button type="button" data-room="kotelna" data-on="garage" hidden>Kotelna</button>
-      <button type="button" data-room="pradelna" data-on="garage" hidden>Prádelna</button>
-    </nav>
+  <div class="dock glass">
+    <nav id="roomBar" class="rooms" aria-label="Místnosti"></nav>
     <div class="dock-main">
       <nav id="floorSwitch" class="seg" role="group" aria-label="Podlaží">
-        <button type="button" data-floor="ext">Celý areál</button>
-        <button type="button" data-floor="both" class="is-active">Obě patra</button>
-        <button type="button" data-floor="2NP" title="Horní podlaží s kutlochem">2NP</button>
+        <button type="button" data-floor="ext">Exteriér</button>
+        <button type="button" data-floor="both">Celý dům</button>
+        <button type="button" data-floor="2NP" title="Horní patro s kutlochem">2NP</button>
         <button type="button" data-floor="1NP" title="Přízemí">1NP</button>
-        <button type="button" data-floor="garage" title="Garáž, kotelna, prádelna a sklad">1PP (Suterén)</button>
+        <button type="button" data-floor="garage" title="Suterén: garáž, kotelna, prádelna">1PP</button>
+        <button type="button" data-floor="sklep" title="Zahradní sklep">Sklep</button>
       </nav>
       <i class="rule" aria-hidden="true"></i>
-      <nav id="presetDock" class="scenes" aria-label="Scény">
-        <button type="button" data-preset="morning">Ráno</button>
-        <button type="button" data-preset="day" class="is-active">Odpoledne</button>
-        <button type="button" data-preset="sunset">Západ slunce</button>
-        <button type="button" data-preset="evening">Večer</button>
-        <button type="button" data-preset="movie">Kino</button>
-        <button type="button" data-preset="away">Pryč</button>
-        <button type="button" data-preset="showcase">Ukázka</button>
-      </nav>
-      <i class="rule" aria-hidden="true"></i>
-      <button type="button" id="btnControls" class="ghost" aria-expanded="false" aria-controls="drawer">Ovládání</button>
+      <div id="viewMode" class="seg view" role="group" aria-label="Pohled">
+        <button type="button" data-view="model">Maketa</button><button type="button" data-view="inside">Uvnitř</button>
+      </div>
     </div>
   </div>
 </footer>
-
-<aside id="drawer" class="drawer glass" aria-label="Ovládání" aria-hidden="true">
-  <header>
-    <h2>Ovládání</h2>
-    <button type="button" id="drawerClose" class="icon-btn" aria-label="Zavřít ovládání">×</button>
-  </header>
-  <div class="drawer-scroll">
-    <section>
-      <h3>Celý dům</h3>
-      <div class="row-btns">
-        <button type="button" id="allOff" class="chip">Zhasnout vše</button>
-        <button type="button" id="allOn" class="chip">Rozsvítit vše</button>
-      </div>
-    </section>
-    <section>
-      <h3>Zařízení</h3>
-      <ul id="deviceList" class="dev-list"></ul>
-    </section>
-    <section>
-      <h3>Zobrazení</h3>
-      <div class="line"><span>Štítky zařízení</span><button type="button" id="optPins" class="switch is-on" role="switch" aria-checked="true" aria-label="Štítky zařízení"><i></i></button></div>
-      <div class="line"><span>Otáčení modelu</span><button type="button" id="optRotate" class="switch" role="switch" aria-checked="false" aria-label="Otáčení modelu"><i></i></button></div>
-      <div class="line"><span>Stíny</span><button type="button" id="optShadows" class="switch is-on" role="switch" aria-checked="true" aria-label="Stíny"><i></i></button></div>
-      <div class="line" role="group" aria-label="Pozadí"><span>Pozadí</span>
-        <div id="studioSwitch" class="seg"><button type="button" data-studio="warm" class="is-active">Teplé</button><button type="button" data-studio="slate">Břidlice</button></div>
-      </div>
-    </section>
-  </div>
-</aside>
 
 <script type="module" src="js/main.js"></script>
 </body>

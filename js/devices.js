@@ -1,362 +1,152 @@
-// devices.js — smart-home registry, 3D device pins, inline control card, drawer, whole-house scene presets.
-import * as THREE from 'three';
-import { isOutdoor } from './cutaway.js';
+// devices.js — smart-home registry and state store: the 38 devices of audit/devices_r5_schema.json + 3 photo-verified extras (two fireplaces, exterior blinds).
+// Pure logic, no DOM: ui.js renders it, window.__HOME__ exposes the same calls an automation (Home Assistant / MQTT / ViCare / Roborock bridge) would use.
+import { LIGHTS } from './handoff_r5.js';
 
-const ROOM_LABEL = { exterior: 'Exteriér', balcony: 'Balkon', living: 'Obývací pokoj', kitchen: 'Kuchyně', mezzanine: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský pokoj 2', study: 'Dětský pokoj 1', garage: 'Garáž', patio: 'Terasa', areal: 'Celý areál', zahrada: 'Zahrada', sklepkulna: 'Sklep a kůlna', sklep: 'Sklep', kutloch: 'Kutloch', kotelna: 'Kotelna', pradelna: 'Prádelna' };
+export const FLOORS = { Exterior: 'Zahrada a exteriér', '1NP': '1NP · přízemí', '2NP': '2NP · horní patro', '1PP': '1PP · suterén', Cellar: 'Zahradní sklep' };
+export const GROUPS = [['lighting', 'Osvětlení'], ['cleaning', 'Vysavač'], ['media', 'Zvuk a obraz'], ['security', 'Zabezpečení'], ['water', 'Voda a zavlažování'], ['heating', 'Topení'], ['access', 'Vrata a stínění']];
+// room id -> label, floor, plan boxes [x0, x1, z0, z1] (m², zone inspector), clear height
+export const ROOMS = {
+  living: { label: 'Obývací pokoj', floor: '1NP', plan: [[-5.42, -0.1, -5.22, -1.0]], h: 'až 4,3' }, dining: { label: 'Jídelna', floor: '1NP', plan: [[-5.42, -0.1, -1.0, 2.88]], h: 'až 4,3' }, kitchen: { label: 'Kuchyně', floor: '1NP', plan: [[-5.45, -3.12, 2.95, 5.77]], h: '2,38' },
+  hall: { label: 'Vstupní hala', floor: '1NP', plan: [[-2.9, -0.1, 3.02, 4.79], [-1.32, -0.1, 4.79, 5.45]], h: '2,38' }, wc: { label: 'WC', floor: '1NP', plan: [[-2.9, -1.5, 4.91, 5.77]], h: '2,38' }, stairs: { label: 'Schodiště', floor: '1NP', plan: [[0, 2.55, -0.94, 1.5]], h: 'až 3,9' },
+  mezzanine: { label: 'Galerie', floor: '2NP', plan: [[0.05, 2.38, -5.21, -1.06]], h: '2,40' }, hall2: { label: 'Chodba 2NP', floor: '2NP', plan: [[2.55, 3.66, -1.8, 1.54]], h: '2,40' }, master: { label: 'Ložnice', floor: '2NP', plan: [[2.55, 5.49, -5.21, -1.92]], h: '2,40' }, bath: { label: 'Koupelna', floor: '2NP', plan: [[3.78, 5.5, -1.79, 1.54]], h: '2,40' },
+  green: { label: 'Dětský pokoj 1', floor: '2NP', plan: [[0.4, 2.7, 1.72, 5.71]], h: '2,40' }, study: { label: 'Dětský pokoj 2 · pracovna', floor: '2NP', plan: [[2.86, 5.49, 1.66, 5.71]], h: '2,40' }, kutloch: { label: 'Kutloch', floor: '2NP', plan: [[-1.83, 0.06, 1.47, 6.01]], h: '0,9–1,4' },
+  garage: { label: 'Garáž', floor: '1PP', plan: [[2.96, 5.75, 1.62, 7.13]], h: '2,49' }, pradelna: { label: 'Ping-pong a prádelna', floor: '1PP', plan: [[0.2, 5.46, -5.19, -1.06]], h: '2,40' }, kotelna: { label: 'Kotelna', floor: '1PP', plan: [[0.53, 2.84, 1.99, 7.13]], h: '2,49' },
+  sklep: { label: 'Zahradní sklep', floor: 'Cellar', plan: [[1.5, 5.36, -25.1, -21.4]], h: '1,96' }, exterior: { label: 'Vstup a příjezd', floor: 'Exterior' }, patio: { label: 'Terasa', floor: 'Exterior', plan: [[-8.65, -5.55, -5.35, 2.2]] }, zahrada: { label: 'Zahrada', floor: 'Exterior' },
+};
+export const roomArea = (r) => (ROOMS[r]?.plan || []).reduce((s, [a, b, c, d]) => s + (b - a) * (d - c), 0);
+
+const L = (id, room, name, watts, pin) => ({ id, group: 'lighting', type: 'light', room, name, watts, pin });
+const DEFS = [
+  L('light_entry_ceiling', 'hall', 'Stropní světlo L v hale', 34, [-1.7, 2.25, 3.4]), L('light_kitchen_undercab', 'kitchen', 'LED pod skříňkami', 18, [-5.1, 1.42, 4.7]), L('light_kitchen_ceiling', 'kitchen', 'Stropní světla v kuchyni', 32, [-4.3, 2.25, 4.27]),
+  L('light_dining_linear', 'dining', 'Dvě závěsná svítidla nad stolem', 36, [-3.6, 1.75, 0.2]), L('light_living_pillar_uplights', 'living', 'Podlahová světla u sloupů a bambusu', 14, [-2.32, 0.12, 1.295]), L('light_living_ceiling', 'living', 'Stropní světla a lustr', 58, [-2.4, 2.35, -3.4]),
+  L('light_stair_sconces', 'living', 'Skleněné kostky na sloupu', 15, [-2.32, 1.85, -1.55]), L('light_stair_steps', 'stairs', 'Světla u schodů', 8, [1.05, 1.15, 1.42]), L('light_stair_art', 'stairs', 'Světlo nad obrazem', 7, [0.95, 3.2, -0.8]), L('light_wc_ceiling', 'wc', 'Světlo na WC', 12, [-2.24, 2.25, 5.34]),
+  L('light_mezz_ceiling', 'mezzanine', 'Bodovky na galerii', 28, [0.95, 3.7, -3.2]), L('light_2np_hall', 'hall2', 'Bodovky v chodbě', 28, [3.15, 3.7, 0.3]), L('light_master_ceiling', 'master', 'Stropní světlo v ložnici', 30, [3.05, 3.7, -3.35]), L('light_master_bedside', 'master', 'Noční lampičky', 12, [5.21, 2.45, -2.35]),
+  L('light_bath_ceiling', 'bath', 'Bodovky v koupelně', 26, [4.8, 3.6, 0.2]), L('light_bath_mirror', 'bath', 'Podsvícení zrcadla', 12, [5.42, 3.55, 0.62]), L('light_kids1_ceiling', 'green', 'Stropní světlo', 30, [1.55, 3.7, 3.7]), L('light_kids2_ceiling', 'study', 'Stropní světlo', 30, [4.1, 3.7, 3.7]), L('light_kutloch', 'kutloch', 'Světlo v kutlochu', 9, [-0.08, 3.9, 2.1]),
+  L('light_1pp_garage', 'garage', 'Zářivky v garáži', 44, [4.3, 1.0, 3.6]), L('light_1pp_pingpong', 'pradelna', 'Světla nad stolem', 40, [2.6, 1.2, -3.3]), L('light_1pp_boiler', 'kotelna', 'Světla v kotelně', 27, [1.98, 1.15, 4.3]), L('light_cellar_lower', 'sklep', 'Světla v technické místnosti', 27, [3.47, 2.15, -22.1]), L('light_cellar_upper', 'sklep', 'Světlo v horní místnosti', 12, [3.45, 4.6, -23.2]),
+  L('light_ext_entry_driveway', 'exterior', 'Vchod a příjezd', 40, [-0.67, 2.3, 6.0]), L('light_ext_terrace_garden', 'patio', 'Terasa, cesta a sklep', 46, [-5.95, 2.4, 0.0]),
+  { id: 'vacuum_roborock_qrevo2', group: 'cleaning', type: 'vacuum', room: 'living', name: 'Roborock Qrevo 2 Pro', watts: 55, pin: [-5.0, 0.62, -5.03], state: { status: 'docked', battery_pct: 100, water_tank_pct: 85, mode: 'vacuum_and_mop', last_area_m2: 68 } },
+  { id: 'media_tv_living', group: 'media', type: 'tv', room: 'living', name: 'Televize', watts: 110, pin: [-5.3, 1.78, -2.35], state: { power: false, source: 'HDMI 1 (eARC)', volume: 32 } },
+  { id: 'media_soundbar_living', group: 'media', type: 'soundbar', room: 'living', name: 'Soundbar', watts: 38, pin: [-5.1, 0.68, -1.95], state: { power: false, volume: 32, muted: false, mode: 'Cinema' } },
+  { id: 'sec_keypad_entry', group: 'security', type: 'alarm', room: 'hall', name: 'Zabezpečovací klávesnice', watts: 3, pin: [-1.2, 1.5, 5.08], state: { mode: 'disarmed', ready: true, zones_open: 0 } },
+  { id: 'sec_pir_zones', group: 'security', type: 'pir', room: 'hall', name: 'Pohybová čidla (4×)', watts: 2, pin: [-1.3, 2.2, 5.3], state: { motion_detected: false, show_zones: false, last: null, sensors: ['Vstup', 'Obývací pokoj', 'Schodiště', 'Vchod venku'] } },
+  { id: 'water_hydrofor_main', group: 'water', type: 'pump', room: 'sklep', name: 'Hydrofor a tlakové nádoby', watts: 750, pin: [2.4, 1.45, -22.0], state: { pressure_bar: 3.2, pump_running: false, flow_lpm: 0, main_valve_open: true, test_s: 0 } },
+  { id: 'water_irrigation_ctrl', group: 'water', type: 'irrigation', room: 'sklep', name: 'Řídicí jednotka závlahy', watts: 6, pin: [1.95, 2.05, -21.8], state: { active: false, rain_delay: false, next_schedule: '05:30', zones: [['zone_front_lawn', 'Přední trávník', 15], ['zone_west_terrace', 'Trávník u terasy', 12], ['zone_back_slope', 'Zadní zahrada', 20], ['zone_flower_beds', 'Keře a záhony', 10]].map(([id, name, duration_min]) => ({ id, name, active: false, duration_min, left_s: 0 })) } },
+  { id: 'heat_wood_boiler', group: 'heating', type: 'boiler', room: 'kotelna', name: 'Kotel na dřevo', watts: 45, pin: [0.98, -0.75, 3.15], state: { status: 'standby', flue_temp_c: 42, water_temp_c: 64 } },
+  { id: 'heat_buffer_tank', group: 'heating', type: 'buffer', room: 'kotelna', name: 'Akumulační nádrž a bojler', watts: 0, pin: [1.02, 0.95, 2.55], state: { top_temp_c: 66, bottom_temp_c: 48, dhw_temp_c: 54, charge_pct: 74, show_layers: false } },
+  { id: 'heat_viessmann_ctrl', group: 'heating', type: 'thermostat', room: 'pradelna', name: 'Viessmann Vitotronic', watts: 60, pin: [3.73, 0.85, -1.25], state: { mode: 'heating_and_dhw', supply_temp_c: 44, target_indoor_c: 21.5, outdoor_temp_c: 4, pump_active: true } },
+  { id: 'heat_gas_boiler', group: 'heating', type: 'gas', room: 'pradelna', name: 'Plynový kotel', watts: 35, pin: [5.02, 0.6, -2.2], state: { status: 'auto_backup', modulation_pct: 0, pressure_bar: 1.6 } },
+  { id: 'cover_garage_door', group: 'access', type: 'cover', room: 'garage', name: 'Garážová vrata', watts: 0, pin: [4.32, 0.3, 7.3], state: { position: 'closed', open_pct: 0 } },
+  // extras seen in the photos, not part of the schema
+  { id: 'extra_hearth', group: 'heating', type: 'fire', room: 'living', name: 'Krb', watts: 0, pin: [-5.05, 0.95, -3.75], state: { on: false }, extra: true },
+  { id: 'extra_terrace_fire', group: 'heating', type: 'fire', room: 'patio', name: 'Venkovní krb', watts: 0, pin: [-6.5, 1.2, -3.75], state: { on: false }, extra: true },
+  { id: 'extra_blinds', group: 'access', type: 'blinds', room: 'living', name: 'Venkovní žaluzie', watts: 0, pin: [-5.45, 2.1, 1.1], state: { position_pct: 0, tilt_deg: 35 }, extra: true },
+];
 
 export function createDevices(ctx) {
-  const { camera, renderer, $, fx, cutaway, ROOMS } = { ...ctx, fx: ctx.fx };
-  const doc = document;
+  const { lighting, fx, cutaway } = ctx, listeners = new Set(), byId = {};
+  const devices = DEFS.map((d) => { const l = LIGHTS[d.id]; const o = { ...d, state: d.type === 'light' ? { on: false, level: 1 } : structuredClone(d.state) }; if (l) Object.assign(o, { dimmable: l.dimmable, kelvin: l.kelvin, defaultOn: l.default_on, floor: l.floor }); else o.floor = ROOMS[d.room].floor; byId[o.id] = o; return o; });
+  let autoLights = true, wasDark = null, night = 0;
+  const emit = (id) => { const d = byId[id]; for (const f of listeners) f(d); window.dispatchEvent(new CustomEvent('home:state', { detail: { id, state: structuredClone(d.state) } })); };
 
-  // ------------------------------------------------------------ registry
-  const L = (id, name, room, showOn, fixture, watts, pin, extra = {}) => ({ id, name, room, showOn, type: 'light', fixture, watts, pin: new THREE.Vector3(...pin), on: false, level: 0.8, ...extra });
-  const devices = [
-    L('living', 'Světla v obýváku', 'living', ['1NP'], 'living', 38, [-2.40, 2.75, -3.40]),
-    { id: 'tv', name: 'Televize', room: 'living', showOn: ['1NP'], type: 'tv', watts: 110, pin: new THREE.Vector3(-5.20, 2.05, -2.35), on: false, level: 1 },   // wall-mounted OLED TV, North of the Corten chimney breast
-    { id: 'vacuum', name: 'Robotický vysavač', room: 'living', showOn: ['1NP'], type: 'vacuum', watts: 32, pin: new THREE.Vector3(-4.85, 0.55, -5.00), on: false, level: 1, follow: true },
-    { id: 'hearth', name: 'Krb', room: 'living', showOn: ['1NP'], type: 'hearth', watts: 0, pin: new THREE.Vector3(-5.10, 1.30, -3.75), on: false, level: 1 },   // Corten fireplace insert
-    L('kitchenPendant', 'Světlo v kuchyni', 'kitchen', ['1NP'], 'kitchen', 30, [-4.30, 2.5, 4.3]),
-    L('dining', 'Světlo nad stolem', 'kitchen', ['1NP'], 'dining', 36, [-4.02, 2.5, 0.20]),
-    L('mezz', 'Lampa na galerii', 'mezzanine', ['2NP'], 'mezz', 14, [1.2, 3.5, -3.4]),
-    L('master', 'Noční lampičky', 'master', ['2NP'], 'master', 16, [5.15, 2.95, -3.45]),
-    L('bath', 'Světlo u zrcadla', 'bath', ['2NP'], 'bath', 18, [5.15, 3.45, 0.62]),
-    L('green', 'Světlo v dětském pokoji 2', 'green', ['2NP'], 'green', 18, [1.55, 3.4, 3.70]),
-    L('study', 'Světlo v dětském pokoji 1', 'study', ['2NP'], 'study', 18, [4.10, 3.4, 3.70]),
-    L('balcony', 'Lucerna na balkoně', 'balcony', ['ext'], 'balcony', 10, [2.75, 3.0, 6.1]),
-    { id: 'garageDoor', name: 'Garážová vrata', room: 'garage', showOn: ['ext', '1NP', 'garage'], type: 'door', watts: 0, pin: new THREE.Vector3(4.32, 0.75, 7.70), on: false, level: 1, actions: [['Otevřít', 1], ['Zavřít', 0]] },
-    L('garageLight', 'Světlo v garáži', 'garage', ['1NP', 'garage'], 'garage', 40, [4.36, 0.95, 3.2]),
-    L('laundryLight', 'Světlo v prádelně', 'pradelna', ['garage'], 'laundry', 24, [2.75, 0.95, -3.2]),
-    L('boilerLight', 'Světlo v kotelně', 'kotelna', ['garage'], 'boiler', 18, [1.55, 0.95, 5.2]),
-    L('kutlochLight', 'Světlo v kutlochu', 'kutloch', ['2NP'], 'kutloch', 9, [-0.45, 3.95, 3.3]),
-    L('sklepLight', 'Světla ve sklepě', 'sklep', ['sklep'], 'sklep', 27, [3.45, 2.05, -22.1]),
-    { id: 'fire', name: 'Venkovní krb', room: 'patio', showOn: ['ext'], type: 'fire', watts: 0, pin: new THREE.Vector3(-6.45, 2.55, -3.75), on: false, level: 1 },
-    { id: 'strings', name: 'Světla na terase', room: 'patio', showOn: ['ext'], type: 'strings', watts: 25, pin: new THREE.Vector3(-7.05, 2.7, -0.35), on: false, level: 0.8 },
-    { id: 'ac', name: 'Tepelné čerpadlo', room: 'exterior', showOn: ['ext'], type: 'climate', watts: 0, pin: new THREE.Vector3(6.1, ctx.groundY(6.34, -3.0) + 1.10, -3.0), on: false, level: 0.5, value: 21.5 },   // above the heat pump, grounded on the LiDAR walkway
-  ];
-  const SHORT = { living: 'Světla', tv: 'Televize', vacuum: 'Vysavač', hearth: 'Krb', kitchenPendant: 'Kuchyně', dining: 'Jídelna', mezz: 'Galerie', master: 'Ložnice', bath: 'Koupelna', green: 'Dětský 2', study: 'Dětský 1', balcony: 'Balkon', garageDoor: 'Vrata', garageLight: 'Garáž', laundryLight: 'Prádelna', boilerLight: 'Kotelna', kutlochLight: 'Kutloch', sklepLight: 'Sklep', fire: 'Venkovní krb', strings: 'Terasa', ac: 'Čerpadlo' };
-  devices.forEach((d) => { d.short = SHORT[d.id] || d.name; });
-  const byId = Object.fromEntries(devices.map((d) => [d.id, d]));
-  // 'Obě patra' shows every device of the two living floors (the garage ceiling light sits inside the closed base)
-  devices.forEach((d) => { if ((d.showOn.includes('1NP') || d.showOn.includes('2NP')) && d.id !== 'garageLight' && d.id !== 'kutlochLight') d.showOn.push('both'); });
-  devices.forEach((d) => { if (d.showOn.includes('ext')) d.showOn.push('sklep'); });     // the opened cellar still stands in the whole estate
-  devices.find((d) => d.id === 'strings').showOn = []; // string lights are drawer-only (no pin)
+  function isOn(d) {
+    const s = d.state;
+    switch (d.type) { case 'light': case 'fire': return !!s.on; case 'vacuum': return !['docked', 'charging'].includes(s.status); case 'tv': case 'soundbar': return s.power; case 'alarm': return s.mode !== 'disarmed'; case 'pir': return s.show_zones || s.motion_detected; case 'pump': return s.main_valve_open;
+      case 'irrigation': return s.active; case 'boiler': return s.status !== 'standby'; case 'buffer': return s.show_layers; case 'thermostat': return s.mode !== 'off'; case 'gas': return s.modulation_pct > 0; case 'cover': return s.open_pct > 0; case 'blinds': return s.position_pct > 0; }
+    return false;
+  }
+  const running = (d) => (d.type === 'pump' ? d.state.pump_running : isOn(d));
+  function watts(d) { if (!running(d)) return 0; return d.type === 'light' ? d.watts * (0.15 + 0.85 * d.state.level) : d.watts; }
 
-  const watts = (d) => {
-    if (!d.on) return 0;
-    if (d.type === 'light' || d.type === 'strings') return d.watts * (0.25 + 0.75 * d.level);
-    if (d.type === 'climate') return 300 + 1100 * Math.max(0, (d.value - 16) / 10);
-    return d.watts;
-  };
-
-  function applyDevice(d) {
-    const lvl = d.on ? d.level : 0;
+  // state -> 3D
+  function apply(d) {
+    const s = d.state;
     switch (d.type) {
-      case 'light': fx.lights[d.fixture].setLevel(lvl); break;
-      case 'strings': fx.strings.setLevel(lvl); break;
-      case 'tv': fx.tv.setOn(d.on); break;
-      case 'vacuum': fx.vacuum.setOn(d.on); break;
-      case 'fire': fx.fire.setOn(d.on); break;
-      case 'hearth': fx.hearth.setOn(d.on); break;
-      case 'door': cutaway.toggleDoor(d.on); break;
-      case 'climate': fx.heatpump.setLevel(d.on ? Math.max(0.35, (d.value - 15) / 10) : 0); break;
+      case 'light': lighting.set(d.id, s.on, s.level); break;
+      case 'tv': fx.tv.setOn(s.power); break;
+      case 'soundbar': fx.soundbar.set(s.power, s.volume / 100, s.muted); break;
+      case 'alarm': fx.security.set(s.mode, byId.sec_pir_zones.state.show_zones); break;
+      case 'pir': fx.security.set(byId.sec_keypad_entry.state.mode, s.show_zones); break;
+      case 'pump': fx.pump.setOn(s.pump_running); break;
+      case 'irrigation': for (const z of s.zones) fx.irrigation.set(z.id, z.active); break;
+      case 'boiler': fx.boiler.setOn(s.status !== 'standby'); break;
+      case 'buffer': fx.buffer.set(s.show_layers, s.charge_pct / 100); break;
+      case 'thermostat': fx.heating.setOn(s.mode !== 'off'); break;
+      case 'cover': break;
+      case 'fire': (d.id === 'extra_hearth' ? fx.hearth : fx.fire).setOn(s.on); break;
+      case 'blinds': fx.blinds.set(s.position_pct / 100, (s.tilt_deg * Math.PI) / 180); break;
     }
   }
-  function set(id, patch, silent) {
-    const d = byId[id]; Object.assign(d, patch); applyDevice(d);
-    if (!silent) { refreshAll(); }
-  }
+  function setState(id, patch, silent = false) { const d = byId[id]; if (!d) return false; Object.assign(d.state, patch); apply(d); if (!silent) emit(id); return true; }
 
-  // ------------------------------------------------------------ scene presets
-  // Diffuse light of the house comes from the Cycles bake: dusk = day / blue-hour cross-fade, key = its exposure, tint = its grade.
-  // sun azimuth: sun.position = (sin az, ., cos az). az -2.21, el 0.489 (28 deg) = the bake sun (bake_lightmaps_v4.py) for everything unbaked.
-  const ALL_OFF = { living: [0], kitchenPendant: [0], dining: [0], mezz: [0], master: [0], bath: [0], green: [0], study: [0], balcony: [0], strings: [0], fire: [0], hearth: [0], tv: [0], vacuum: [0], ac: [0, 0.3, 20], garageDoor: [0], garageLight: [0], laundryLight: [0], boilerLight: [0], kutlochLight: [0], sklepLight: [0] };
-  const dev = (o) => ({ ...ALL_OFF, ...o });
-  const BAKE_SUN = { sunAz: -2.21, sunEl: 0.489 };
-  const PRESETS = {
-    // Ráno — low warm sun from the East-South-East, peach horizon, kitchen + bath lit
-    morning: { env: { key: 0.88, tint: 0xfff0e2, dusk: 0, glow: 0.3, glowCol: 0xffc28e, sunAz: 1.96, sunEl: 0.27, sunInt: 3.2, sunCol: 0xffcf9a, hemiInt: 0.7, envInt: 0.45, top: 0x6f97cf, mid: 0xf1c7a2, hor: 0xffdcc0, hemiSky: 0xffe2c8, hemiGnd: 0x4a5a34, fogNear: 55 },
-      dev: dev({ living: [1, 0.3], kitchenPendant: [1, 0.7], dining: [1, 0.35], bath: [1, 0.8], ac: [1, 0.5, 21.5] }) },
-    // Odpoledne — the baked golden afternoon, long shafts through the patio doors, robot vacuum running
-    day: { env: { ...BAKE_SUN, key: 1.0, tint: 0xffffff, dusk: 0, glow: 0, sunInt: 4.4, sunCol: 0xffd9a8, hemiInt: 0.85, envInt: 0.45, top: 0x3d7fd0, mid: 0x8fc0ee, hor: 0xd8e8f0, hemiSky: 0xcfe3ff, hemiGnd: 0x3b4a2c, fogNear: 95 },
-      dev: dev({ vacuum: [1] }) },
-    // Západ slunce — the sun glides down to the West-North-West horizon, first lamps on
-    sunset: { dusk: 0.35, env: { key: 0.8, tint: 0xffe2c4, dusk: 0.3, glow: 1.0, glowCol: 0xff7a3a, sunAz: -1.35, sunEl: 0.07, sunInt: 2.6, sunCol: 0xff8a3c, hemiInt: 0.35, envInt: 0.3, top: 0x34477c, mid: 0xc98a78, hor: 0xffb070, hemiSky: 0xffb080, hemiGnd: 0x3a3020, fogNear: 60 }, glass: 0.25,
-      dev: dev({ living: [1, 0.35], kitchenPendant: [1, 0.5], dining: [1, 0.7], hearth: [1], balcony: [1, 0.6], strings: [1, 0.7], ac: [1, 0.4, 21.5] }) },
-    // Večer — blue hour: Cycles dusk bake (small practicals + hearth + path lights), twilight sky, glowing windows from outside
-    evening: { night: true, dusk: 1.0, env: { key: 0.55, tint: 0xffffff, dusk: 1.0, glow: 0.85, glowCol: 0xff8548, sunAz: -1.2, sunEl: -0.08, sunInt: 0.0, sunCol: 0x6f7fd0, hemiInt: 0.3, envInt: 0.26, top: 0x0d1630, mid: 0x26365e, hor: 0x7a5a66, hemiSky: 0x6b7fc0, hemiGnd: 0x1a1d22, fogNear: 40 }, glass: 0.85,
-      dev: dev({ living: [1, 0.8], kitchenPendant: [1, 0.6], dining: [1, 0.6], mezz: [1, 0.7], master: [1, 0.6], bath: [1, 0.5], green: [1, 0.5], study: [1, 0.6], balcony: [1, 1], strings: [1, 0.8], fire: [1], hearth: [1], garageLight: [1, 0.5], laundryLight: [1, 0.6], boilerLight: [1, 0.5], kutlochLight: [1, 0.6], sklepLight: [1, 0.7], ac: [1, 0.5, 22] }) },
-    // Kino — dark living room, only the TV + a whisper of lamp light
-    movie: { night: true, dusk: 0.5, env: { key: 0.2, tint: 0xdfe6ff, dusk: 1.0, glow: 0.2, glowCol: 0x6a5a8a, sunAz: -0.4, sunEl: -0.3, sunInt: 0.0, sunCol: 0x7f96d0, hemiInt: 0.15, envInt: 0.12, top: 0x05080f, mid: 0x0b1428, hor: 0x1b2540, hemiSky: 0x4f63a0, hemiGnd: 0x15181c, fogNear: 40 }, glass: 0.3,
-      dev: dev({ living: [1, 0.08], tv: [1], mezz: [1, 0.15], ac: [1, 0.5, 22] }) },
-    // Pryč — soft overcast day, everything off, eco heating, robot cleaning
-    away: { env: { key: 0.8, tint: 0xf0f3fa, dusk: 0, glow: 0, sunAz: -2.0, sunEl: 0.8, sunInt: 1.6, sunCol: 0xe8eef5, hemiInt: 1.3, envInt: 0.5, top: 0x7d8da0, mid: 0xa9b5c1, hor: 0xc6ced4, hemiSky: 0xd5dde6, hemiGnd: 0x3b4a2c, fogNear: 45 },
-      dev: dev({ vacuum: [1], ac: [1, 0.15, 16] }) },
-    // Ukázka — the maquette in the baked afternoon light with the practical lamps glowing softly
-    showcase: { fly: 'both', env: { ...BAKE_SUN, key: 1.0, tint: 0xffffff, dusk: 0, glow: 0, sunInt: 4.4, sunCol: 0xffd9a8, hemiInt: 0.85, envInt: 0.45, top: 0x5a8ed0, mid: 0xa8cbea, hor: 0xe4ece9, hemiSky: 0xe8eeff, hemiGnd: 0x4a4436, fogNear: 95 },
-      dev: dev({ living: [1, 0.25], dining: [1, 0.25], mezz: [1, 0.25], master: [1, 0.25], green: [1, 0.25], study: [1, 0.25], hearth: [1] }) },
+  // named actions of the schema
+  const ACTIONS = {
+    light: { toggle: (d) => setState(d.id, { on: !d.state.on }), turn_on: (d, v) => setState(d.id, { on: true, ...(v !== undefined && d.dimmable ? { level: clamp(v, 0.05, 1) } : {}) }), turn_off: (d) => setState(d.id, { on: false }), set_level: (d, v) => setState(d.id, { on: true, level: d.dimmable ? clamp(v, 0.05, 1) : 1 }) },
+    vacuum: { start_clean: () => fx.vacuum.start(), pause: () => fx.vacuum.pause(), return_to_dock: () => fx.vacuum.home(), wash_mop: () => fx.vacuum.home('wash'), empty_bin: () => fx.vacuum.home('empty'), toggle: (d) => (['docked', 'washing', 'paused', 'returning', 'docking'].includes(d.state.status) ? fx.vacuum.start() : fx.vacuum.home()) },
+    tv: { toggle_power: (d) => setState(d.id, { power: !d.state.power }), toggle: (d) => setState(d.id, { power: !d.state.power }), set_source: (d, v) => setState(d.id, { source: v }) },
+    soundbar: { toggle_power: (d) => setState(d.id, { power: !d.state.power }), toggle: (d) => setState(d.id, { power: !d.state.power }), set_volume: (d, v) => setState(d.id, { volume: clamp(Math.round(v), 0, 100), power: true, muted: false }), toggle_mute: (d) => setState(d.id, { muted: !d.state.muted }), set_mode: (d, v) => setState(d.id, { mode: v }) },
+    alarm: { arm_home: (d) => setState(d.id, { mode: 'armed_home' }), arm_away: (d) => setState(d.id, { mode: 'armed_away' }), disarm: (d) => { setState(d.id, { mode: 'disarmed' }); setState('sec_pir_zones', { motion_detected: false }); }, toggle: (d) => (d.state.mode === 'disarmed' ? ACTIONS.alarm.arm_home(d) : ACTIONS.alarm.disarm(d)) },
+    pir: { toggle: (d) => setState(d.id, { show_zones: !d.state.show_zones }), test_motion: (d, i = 0) => { fx.security.trigger(i); setState(d.id, { motion_detected: true, last: d.state.sensors[i] }); } },
+    pump: { toggle_main_valve: (d) => setState(d.id, { main_valve_open: !d.state.main_valve_open }), toggle: (d) => setState(d.id, { main_valve_open: !d.state.main_valve_open }), test_pump: (d) => setState(d.id, { test_s: 8 }) },
+    irrigation: {
+      toggle_zone: (d, id) => { const z = d.state.zones.find((q) => q.id === id); if (!z) return false; const on = !z.active; if (on && d.state.rain_delay) d.state.rain_delay = false; z.active = on; z.left_s = on ? z.duration_min * 60 : 0; return setState(d.id, { active: d.state.zones.some((q) => q.active) }); },
+      stop_all: (d) => { d.state.zones.forEach((z) => { z.active = false; z.left_s = 0; }); return setState(d.id, { active: false }); }, toggle_rain_delay: (d) => { const r = !d.state.rain_delay; if (r) ACTIONS.irrigation.stop_all(d); return setState(d.id, { rain_delay: r }); }, toggle: (d) => (d.state.active ? ACTIONS.irrigation.stop_all(d) : ACTIONS.irrigation.toggle_zone(d, 'zone_front_lawn')) },
+    boiler: { toggle: (d) => setState(d.id, { status: d.state.status === 'standby' ? 'heating' : 'standby' }) }, buffer: { toggle: (d) => setState(d.id, { show_layers: !d.state.show_layers }) },
+    thermostat: { set_target_temp: (d, v) => setState(d.id, { target_indoor_c: clamp(v, 16, 25), mode: d.state.mode === 'off' ? 'heating_and_dhw' : d.state.mode }), set_mode: (d, v) => setState(d.id, { mode: v, pump_active: v === 'heating_and_dhw' }), toggle: (d) => ACTIONS.thermostat.set_mode(d, d.state.mode === 'off' ? 'heating_and_dhw' : 'off') },
+    gas: { toggle: (d) => setState(d.id, d.state.modulation_pct > 0 ? { status: 'auto_backup', modulation_pct: 0 } : { status: 'heating', modulation_pct: 35 }) },
+    cover: { open: () => cutaway.setDoor(1), close: () => cutaway.setDoor(0), stop: () => cutaway.door.stop(), toggle: () => cutaway.setDoor(cutaway.door.target > 0.5 ? 0 : 1), set_position: (d, v) => cutaway.setDoor(v / 100) },
+    fire: { toggle: (d) => setState(d.id, { on: !d.state.on }) }, blinds: { toggle: (d) => setState(d.id, { position_pct: d.state.position_pct > 0 ? 0 : 100 }), set_position: (d, v) => setState(d.id, { position_pct: clamp(v, 0, 100) }), set_tilt: (d, v) => setState(d.id, { tilt_deg: clamp(v, 0, 80) }) },
   };
-  let currentPreset = 'day';
-  // warm interior light spilling out of the windows (evening / dinner): emissive on the shell glass
-  const glassMats = new Set();
-  ctx.cutaway.world.traverse((o) => { if (o.isMesh && o.material && /glass/i.test(o.material.name) && o.material.emissive) glassMats.add(o.material); });
-  let glassGlow = 0, glassNow = -1;   // seen from outside only: inside the dioramas the window cards show the sky instead
-  function applyGlassGlow() { const v = isOutdoor(cutaway.floor) ? glassGlow : 0; if (v === glassNow) return; glassNow = v; glassMats.forEach((m) => { m.emissive.setHex(0xffa850); m.emissiveIntensity = v * (m.opacity > 0.5 ? 0.35 : 0.45); }); }
-  function setPreset(name, immediate = false) {
-    const p = PRESETS[name]; if (!p) return false;
-    currentPreset = name;
-    for (const [id, v] of Object.entries(p.dev)) {
-      const d = byId[id]; const patch = { on: !!v[0] };
-      if (v[1] !== undefined) patch.level = v[1];
-      if (d.type === 'climate') { patch.value = v[2] !== undefined ? v[2] : d.value; }
-      Object.assign(d, patch); applyDevice(d);
-    }
-    ctx.setEnvironment({ ...p.env }, immediate);
-    glassGlow = p.glass || 0; applyGlassGlow();
-    if (ctx.studio) ctx.studio.setNight(!!p.night);
-    if (ctx.fx && ctx.fx.setDusk) ctx.fx.setDusk(p.dusk || 0);
-    if (p.fly && !immediate && ctx.setFloor && isOutdoor(cutaway.floor)) ctx.setFloor(p.fly);   // from outside: open the maquette; an open floor stays where it is
-    doc.querySelectorAll('#presetDock button').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === name));
-    refreshAll(); return true;
-  }
-  const toggleGarage = (open) => { const d = byId.garageDoor; set('garageDoor', { on: open === undefined ? !d.on : !!open }); return d.on; };
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, Number(v)));
+  function callAction(id, action, arg) { const d = byId[id], f = d && ACTIONS[d.type][action]; if (!f) return false; if (d.type === 'light') autoLights = false; f(d, arg); emit(id); return true; }
+  const toggle = (id) => callAction(id, 'toggle');
 
-  // ------------------------------------------------------------ telemetry + room light
-  const tOn = $('#tOn'), tTemp = $('#tTemp'), tKw = $('#tKw');
-  const accent = ctx.accentLight, roomL = ctx.roomLight;
-  roomL.color.setHex(0xffc27a);
-  function refreshTelemetry() {
-    const on = devices.filter((d) => d.on).length;
-    let w = 160; for (const d of devices) w += watts(d);
-    const ac = byId.ac; const temp = ac.on ? ac.value : 19.0 + (currentPreset === 'day' ? 1.2 : 0);
-    tOn.textContent = `Zapnuto ${on} z ${devices.length}`;
-    tTemp.textContent = `${temp.toFixed(1).replace('.', ',')} °C`;
-    tKw.textContent = `${(w / 1000).toFixed(2).replace('.', ',')} kW`;
-  }
-  // light zones of the baked shader: [device ids, box (glTF m), lamp position, reach r]
-  const HALL = [-5.42, 0, -5.22, -0.10, 2.75, 2.95];
-  const ZONES = [
-    [['living'], HALL, [-2.40, 1.8, -3.40], 2.5], [['dining'], HALL, [-4.02, 1.8, 0.20], 2.2], [['kitchenPendant'], [-5.45, 0, 2.2, -3.05, 2.5, 5.80], [-4.6, 1.5, 4.6], 1.7],
-    [['mezz'], [0.05, 1.5, -5.21, 2.38, 3.9, -1.0], [0.4, 3.1, -4.9], 2.6], [['master'], [2.52, 1.5, -5.21, 5.51, 3.9, -1.9], [5.2, 2.3, -3.45], 2.8],
-    [['bath'], [3.76, 1.5, -1.79, 5.51, 3.9, 1.54], [5.0, 3.5, 0.5], 2.6], [['green'], [0.10, 1.5, 1.72, 2.72, 3.9, 5.72], [1.55, 3.6, 3.70], 3.0],
-    [['study'], [2.84, 1.5, 1.66, 5.51, 3.9, 5.79], [4.10, 3.6, 3.70], 3.0], [['garageLight'], [2.90, -1.2, 1.56, 5.80, 1.38, 7.25], [4.36, 0.4, 3.6], 3.6],
-    [['hearth'], HALL, [-4.8, 0.6, -3.75], 1.4],
-    [['laundryLight'], [0.20, -1.2, -5.19, 5.46, 1.38, 1.50], [2.75, 0.6, -2.6], 3.6], [['boilerLight'], [0.20, -1.7, 1.93, 2.90, 1.38, 7.20], [1.9, 0.6, 4.4], 3.0],
-    [['kutlochLight'], [-1.94, 2.70, 1.36, 0.06, 4.4, 6.04], [-0.1, 3.8, 2.4], 2.6], [['sklepLight'], [1.2, 0.2, -25.5, 5.7, 5.0, -21.0], [3.45, 2.6, -22.6], 3.2],
-  ];
-  const mv4 = ctx.materialsV4;
-  ZONES.forEach(([, box, pos, r], i) => mv4.defineRoom(i, { box, pos, r }));
-  function refreshZones() {
-    ZONES.forEach(([ids], i) => { const lv = Math.max(...ids.map((id) => (byId[id].on ? byId[id].level : 0))); mv4.setRoomLevel(i, ids[0] === 'hearth' ? lv * 0.6 : lv * 0.75, { color: ids[0] === 'hearth' ? 0xff8a3c : 0xffb46b }); });
-  }
-  function refreshRoomLight() {
-    refreshZones();
-    const room = ctx.app.currentRoom; const r = ROOMS[room];
-    let sum = 0;
-    for (const d of devices) if ((d.type === 'light') && d.on && (d.room === room || (room === 'kitchen' && d.room === 'kitchen'))) sum += d.level;
-    if (room === 'patio') { if (byId.strings.on) sum += byId.strings.level * 0.7; }
-    if (r && r.light && sum > 0) {
-      roomL.position.set(...r.light); roomL.intensity = Math.min(26, 11 * sum);
-      roomL.color.setHex(room === 'garage' || room === 'bath' ? 0xf0f4ff : 0xffc27a);
-    } else roomL.intensity = 0;
-    if (byId.tv.on) { accent.position.set(-4.3, 1.3, -4.0); accent.intensity = 7; accent.color.setHex(0x9bbcff); }
-    else if (currentPreset === 'evening' && byId.balcony.on) { accent.position.set(1.8, 4.2, 7.0); accent.intensity = 9; accent.color.setHex(0xffb060); } // balcony lantern glow
-    else accent.intensity = 0;
-  }
+  // ------------------------------------------------------------------ lighting scenes
+  const COZY = { light_living_pillar_uplights: 1, light_dining_linear: 0.75, light_kitchen_undercab: 0.7, light_stair_sconces: 0.8, light_stair_steps: 1, light_stair_art: 0.8, light_master_bedside: 0.6, light_ext_entry_driveway: 0.9, light_ext_terrace_garden: 0.9, light_living_ceiling: 0.35, light_mezz_ceiling: 0.35 };
+  const lights = devices.filter((d) => d.type === 'light');
+  const setLights = (fn) => { for (const d of lights) { const v = fn(d); setState(d.id, { on: v > 0, level: v > 0 ? (d.dimmable ? v : 1) : d.state.level }, true); } for (const f of listeners) f(null); };
+  const SCENES = { auto: () => { autoLights = true; wasDark = null; checkAuto(); }, cozy: () => { autoLights = false; setLights((d) => COZY[d.id] || 0); }, all_on: () => { autoLights = false; setLights(() => 1); }, all_off: () => { autoLights = false; setLights(() => 0); }, uplights: () => { autoLights = false; setLights((d) => (d.id === 'light_living_pillar_uplights' ? 1 : d.id === 'light_stair_steps' ? 0.6 : 0)); } };
+  let scene = 'auto'; function setScene(k) { if (!SCENES[k]) return false; scene = k; SCENES[k](); return true; }
+  function checkAuto() { if (!autoLights) return; const dark = night > 0.45; if (dark === wasDark) return; wasDark = dark; setLights((d) => (dark && d.defaultOn ? (COZY[d.id] ? Math.max(COZY[d.id], 0.6) : 0.7) : 0)); }
+  function setNight(v) { night = v; checkAuto(); }
 
-  // ------------------------------------------------------------ pins
-  // tap / Enter = toggle the device, long press / right click = detail card
-  const LONG_MS = 450;
-  function bindPin(b, d) {
-    let timer = 0, long = false, x0 = 0, y0 = 0;
-    const stop = () => { clearTimeout(timer); timer = 0; b.classList.remove('is-pressed'); };
-    b.title = 'Klepnutím přepnete, podržením otevřete detail';
-    b.addEventListener('pointerdown', (e) => { if (e.button) return; long = false; x0 = e.clientX; y0 = e.clientY; b.classList.add('is-pressed'); timer = setTimeout(() => { long = true; stop(); openCard(d.id); }, LONG_MS); });
-    b.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) { stop(); long = true; } });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
-    b.addEventListener('contextmenu', (e) => { e.preventDefault(); stop(); long = true; openCard(d.id); });
-    b.addEventListener('click', (e) => { e.stopPropagation(); if (long) { long = false; return; } toggle(d.id); });
-  }
-  function toggle(id) { set(id, { on: !byId[id].on }); }
-  const layer = $('#pinLayer');
-  const pins = new Map();
-  for (const d of devices) {
-    const b = doc.createElement('button'); b.type = 'button'; b.className = 'pin device-pin'; b.dataset.id = d.id; b.setAttribute('aria-label', d.name);
-    const dot = doc.createElement('i'), lbl = doc.createElement('span'), st = doc.createElement('em');
-    dot.className = 'pin-dot'; lbl.className = 'pin-label'; lbl.textContent = d.short; st.className = 'pin-state';
-    b.append(dot, lbl, st);
-    bindPin(b, d);
-    layer.appendChild(b);
-    pins.set(d.id, { el: b, st, x: -999, y: -999, shown: false, vis: false, occ: false, on: null, txt: '' });
-  }
-  let pinsEnabled = true;
-  const v3 = new THREE.Vector3(), ray = new THREE.Raycaster(), dirv = new THREE.Vector3();
-  let frameN = 0;
-  function occlusion() {   // one pin per call (round robin): raycasts against the merged shell are not free
-    const d = devices[frameN % devices.length], p = pins.get(d.id);
-    if (!p.shown) { p.occ = false; return; }
-    dirv.copy(d.pin).sub(camera.position); const dist = dirv.length(); dirv.normalize();
-    ray.set(camera.position, dirv); ray.far = dist - 0.25;
-    p.occ = !!cutaway.firstHit(ray);
-  }
-  // pins fade while the view is being orbited (150 ms out, back 600 ms after the gesture ends)
-  { let armed = false, back = 0;
-    ctx.controls.addEventListener('start', () => { armed = true; clearTimeout(back); });
-    ctx.controls.addEventListener('change', () => { if (armed) { armed = false; layer.classList.add('is-orbiting'); } });
-    ctx.controls.addEventListener('end', () => { armed = false; clearTimeout(back); back = setTimeout(() => layer.classList.remove('is-orbiting'), 600); }); }
-  function updatePins() {
-    frameN++; occlusion(); applyGlassGlow();
-    const w = window.innerWidth, h = window.innerHeight, fl = cutaway.floor;
-    for (const d of devices) {
-      const p = pins.get(d.id);
-      let visible = pinsEnabled && d.showOn.includes(fl);
-      let x = 0, y = 0;
-      if (visible) {
-        if (d.follow) d.pin.set(fx.vacuum.state.x, 0.55, fx.vacuum.state.z);
-        v3.copy(d.pin).project(camera);
-        x = (v3.x * 0.5 + 0.5) * w; y = (-v3.y * 0.5 + 0.5) * h;
-        visible = v3.z < 1 && x > -20 && x < w + 20 && y > -20 && y < h + 20;
-      }
-      if (visible) {
-        const rx = Math.round(x * 2) / 2, ry = Math.round(y * 2) / 2;
-        if (rx !== p.x || ry !== p.y) { p.x = rx; p.y = ry; p.el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`; }
-      }
-      if (visible !== p.shown) { p.shown = visible; }
-      const show = visible && !p.occ;
-      if (show !== p.vis) { p.vis = show; p.el.classList.toggle('is-visible', show); p.el.classList.toggle('is-hidden', !show); }
-      if (d.on !== p.on) { p.on = d.on; p.el.classList.toggle('is-on', d.on); }
-      const txt = d.type === 'door' ? (d.on ? 'Otevřeno' : 'Zavřeno') : (d.on ? 'Zapnuto' : 'Vypnuto');
-      if (txt !== p.txt) { p.txt = txt; p.st.textContent = txt; p.el.setAttribute('aria-label', `${d.name}: ${txt}`); p.el.setAttribute('aria-pressed', String(d.on)); }
-    }
-  }
-
-  // ------------------------------------------------------------ inline control card (click only)
-  const card = $('#deviceCard'), cardName = $('#cardName'), cardRoom = $('#cardRoom'), cardToggle = $('#cardToggle'), cardState = $('#cardState');
-  const slWrap = $('#cardSliderWrap'), sl = $('#cardSlider'), slOut = $('#cardSliderOut'), slLabel = $('#cardSliderLabel'), cardActions = $('#cardActions');
-  let selected = null; let cardX = 0, cardY = 0;
-  const stateText = (d) => {
-    if (d.type === 'door') return d.on ? 'Otevřeno' : 'Zavřeno';
-    if (d.type === 'vacuum') return d.on ? 'Uklízí' : 'V dokovací stanici';
-    if (d.type === 'climate') return d.on ? `Topí · ${d.value.toFixed(1).replace('.', ',')} °C` : 'Vypnuto';
-    if (d.type === 'light' || d.type === 'strings') return d.on ? `Zapnuto · ${Math.round(d.level * 100)} %` : 'Vypnuto';
-    return d.on ? 'Zapnuto' : 'Vypnuto';
-  };
-  function fillCard(d) {
-    cardName.textContent = d.name; cardRoom.textContent = ROOM_LABEL[d.room] || d.room;
-    cardToggle.setAttribute('aria-checked', String(d.on)); cardToggle.setAttribute('aria-label', d.name); cardState.textContent = stateText(d);
-    const hasSlider = d.type === 'light' || d.type === 'strings' || d.type === 'climate';
-    slWrap.hidden = !hasSlider;
-    if (hasSlider) {
-      if (d.type === 'climate') { sl.min = 16; sl.max = 26; sl.step = 0.5; sl.value = d.value; slLabel.textContent = 'Teplota'; slOut.textContent = `${d.value.toFixed(1).replace('.', ',')} °C`; }
-      else { sl.min = 5; sl.max = 100; sl.step = 1; sl.value = Math.round(d.level * 100); slLabel.textContent = 'Jas'; slOut.textContent = `${Math.round(d.level * 100)} %`; }
-    }
-    cardActions.textContent = '';
-    const acts = d.type === 'vacuum' ? [['Uklidit', 1], ['Do stanice', 0]] : d.type === 'door' ? d.actions : null;
-    if (acts) for (const [label, val] of acts) { const b = doc.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', () => set(d.id, { on: !!val })); cardActions.appendChild(b); }
-  }
-  function openCard(id) {
-    selected = id; const d = byId[id]; fillCard(d); card.hidden = false;
-    pins.forEach((p, k) => p.el.classList.toggle('is-selected', k === id));
-    positionCard(true);
-  }
-  function closeCard() { selected = null; card.hidden = true; pins.forEach((p) => p.el.classList.remove('is-selected')); }
-  function positionCard(force) {
-    if (!selected) return;
-    const p = pins.get(selected); const w = window.innerWidth, h = window.innerHeight;
-    if (!p.shown) { if (!card.hidden && !force) { /* keep card where it was */ } return; }
-    const cw = 264, ch = card.offsetHeight || 190;
-    let x = p.x + 26, y = p.y - ch / 2;
-    if (x + cw > w - 10) x = p.x - 26 - cw;
-    x = Math.max(10, Math.min(w - cw - 10, x)); y = Math.max(70, Math.min(h - ch - 130, y));
-    if (force || x !== cardX || y !== cardY) { cardX = x; cardY = y; card.style.transform = `translate3d(${x}px, ${y}px, 0)`; }
-  }
-  cardToggle.addEventListener('click', () => { if (!selected) return; const d = byId[selected]; set(d.id, { on: !d.on }); });
-  sl.addEventListener('input', () => { if (!selected) return; const d = byId[selected]; if (d.type === 'climate') set(d.id, { value: parseFloat(sl.value), on: true }); else set(d.id, { level: parseInt(sl.value, 10) / 100, on: true }); });
-  $('#cardClose').addEventListener('click', closeCard);
-  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeCard(); closeDrawer(); } });
-  // ------------------------------------------------------------ direct 3D interaction: click the lamp, TV, fireplace, vacuum or garage door itself
-  // generous world-space hit boxes [x0, y0, z0, x1, y1, z1]; a box only counts when nothing visible (and not cut away) stands in front of it
-  const HIT = {
-    living: [[-2.80, 1.80, -3.80, -2.00, 2.30, -3.00]], dining: [[-4.28, 1.90, -0.51, -3.76, 2.26, 0.91]], kitchenPendant: [[-5.45, 1.40, 3.65, -5.05, 1.56, 5.75]],
-    tv: [[-5.42, 0.94, -3.00, -5.28, 1.70, -1.70]], hearth: [[-5.34, 0.42, -4.20, -5.06, 1.08, -3.30]],
-    laundryLight: [], boilerLight: [], mezz: [[0.12, 2.90, -5.18, 0.68, 3.35, -4.62]], master: [[5.05, 1.98, -4.72, 5.40, 2.45, -4.38], [5.05, 1.98, -2.52, 5.40, 2.45, -2.18]],
-    bath: [[5.38, 2.62, 0.32, 5.50, 3.66, 0.92]],
-    balcony: [[2.58, 2.42, 5.88, 2.82, 2.86, 6.12]], garageDoor: [[3.07, -1.12, 7.10, 5.58, 0.96, 7.66]], kutlochLight: [[-0.05, 3.83, 1.96, 0.06, 4.00, 2.26]], fire: [[-6.60, 0.50, -4.20, -6.24, 1.30, -3.30]],
-  };
-  const HUNG = { tv: ['f1', 'west'], bath: ['f2', 'east'], garageDoor: ['garage', 'front'] };   // sits on a wall: not clickable while that wall is cut away
-  const gone = (id) => { const w = HUNG[id]; if (!w) return false; const c = cutaway.sides.find((q) => q.floor === w[0] && q.side === w[1]); return c.cur < (id === 'bath' ? 2.5 : 1); };
-  const boxes = []; for (const [id, L] of Object.entries(HIT)) for (const b of L) boxes.push({ id, box: new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])) });
-  const vacBox = { id: 'vacuum', box: new THREE.Box3() }; boxes.push(vacBox);
-  const pickRay = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new THREE.Vector3();
-  function pick(e, precise) {
-    const r = ctx.canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    pickRay.setFromCamera(ndc, camera); pickRay.far = Infinity;
-    const V = fx.vacuum.state; vacBox.box.min.set(V.x - 0.22, 0, V.z - 0.22); vacBox.box.max.set(V.x + 0.22, 0.16, V.z + 0.22);
-    let best = null, bd = Infinity;
-    for (const b of boxes) {
-      const d = byId[b.id]; if (!d.showOn.includes(cutaway.floor) || gone(b.id) || !pickRay.ray.intersectBox(b.box, hitP)) continue;
-      const t = hitP.distanceTo(pickRay.ray.origin); if (t < bd) { bd = t; best = b; }
-    }
-    if (best && precise) { const h = cutaway.firstHit(pickRay); if (h && h.distance < bd - 0.12) return null; }
-    return best && best.id;
-  }
-  let down = null, hover = 0;
-  ctx.canvas.addEventListener('pointerdown', (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; });
-  ctx.canvas.addEventListener('pointerup', (e) => {   // a drag is not a click
-    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const id = pick(e, true); if (id) toggle(id); else closeCard(); }
-    down = null;
-  });
-  ctx.canvas.addEventListener('pointermove', (e) => { if (down || e.pointerType === 'touch' || performance.now() - hover < 60) return; hover = performance.now(); ctx.canvas.style.cursor = pick(e, false) ? 'pointer' : ''; });
-
-  // ------------------------------------------------------------ drawer
-  const drawer = $('#drawer'), btnControls = $('#btnControls'), list = $('#deviceList');
-  function openDrawer() { drawer.classList.add('is-open'); drawer.setAttribute('aria-hidden', 'false'); btnControls.setAttribute('aria-expanded', 'true'); }
-  function closeDrawer() { drawer.classList.remove('is-open'); drawer.setAttribute('aria-hidden', 'true'); btnControls.setAttribute('aria-expanded', 'false'); }
-  const rows = new Map();
-  for (const d of devices) {
-    const li = doc.createElement('li');
-    const name = doc.createElement('div'); name.className = 'name'; name.innerHTML = `<span></span><small></small>`;
-    name.firstChild.textContent = d.name; name.lastChild.textContent = ROOM_LABEL[d.room];
-    const sw = doc.createElement('button'); sw.type = 'button'; sw.className = 'switch'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', d.name); sw.innerHTML = '<i></i>';
-    sw.addEventListener('click', () => set(d.id, { on: !d.on }));
-    name.addEventListener('click', () => { closeDrawer(); const f = d.showOn[0]; ctx.jumpToRoom(d.room); setTimeout(() => openCard(d.id), 60); });
-    li.append(name, sw); list.appendChild(li); rows.set(d.id, sw);
-  }
-  function refreshAll() {
-    for (const d of devices) rows.get(d.id).setAttribute('aria-checked', String(d.on));
-    if (selected) fillCard(byId[selected]);
-    refreshTelemetry(); refreshRoomLight();
-  }
-  ctx.onRoomChange = () => refreshRoomLight();
-  // rooms appear in the dock only for the chosen floor
-  const roomBar = $('#roomBar');
-  function syncDock(floor) {
-    let n = 0; roomBar.querySelectorAll('button').forEach((b) => { b.hidden = !b.dataset.on.split(' ').includes(floor); if (!b.hidden) n++; });
-    roomBar.classList.toggle('is-open', n > 0); roomBar.setAttribute('aria-hidden', String(n === 0));
-  }
-  ctx.onFloorChange = (f) => { syncDock(f); layer.classList.toggle('is-compact', f === 'both'); };   // 13 devices at once: dots, the label opens on hover / focus
-
-  // ------------------------------------------------------------ UI binding
-  function bindUI() {
-    doc.querySelectorAll('#floorSwitch button').forEach((b) => b.addEventListener('click', () => { closeCard(); ctx.setFloor(b.dataset.floor); }));
-    doc.querySelectorAll('#roomBar button').forEach((b) => b.addEventListener('click', () => { closeCard(); ctx.jumpToRoom(b.dataset.room); }));
-    doc.querySelectorAll('#presetDock button').forEach((b) => b.addEventListener('click', () => setPreset(b.dataset.preset)));
-    const setPins = (on) => { pinsEnabled = on; const o = $('#optPins'); o.classList.toggle('is-on', on); o.setAttribute('aria-checked', String(on)); if (!on) closeCard(); };
-    $('#optPins').addEventListener('click', () => setPins(!pinsEnabled));
-    btnControls.addEventListener('click', () => (drawer.classList.contains('is-open') ? closeDrawer() : openDrawer()));
-    $('#drawerClose').addEventListener('click', closeDrawer);
-    $('#allOff').addEventListener('click', () => { devices.filter((d) => d.type === 'light' || d.type === 'strings').forEach((d) => set(d.id, { on: false }, true)); refreshAll(); });
-    $('#allOn').addEventListener('click', () => { devices.filter((d) => d.type === 'light' || d.type === 'strings').forEach((d) => set(d.id, { on: true }, true)); refreshAll(); });
-    const flip = (el, fn) => el.addEventListener('click', () => { const on = el.getAttribute('aria-checked') !== 'true'; el.setAttribute('aria-checked', String(on)); el.classList.toggle('is-on', on); fn(on); });
-    flip($('#optRotate'), (on) => { ctx.controls.autoRotate = on; ctx.controls.autoRotateSpeed = 0.8; });
-    flip($('#optShadows'), (on) => { ctx.renderer.shadowMap.enabled = on; ctx.scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); }); ctx.markShadows(); });
-    refreshAll();
-  }
-
+  // ------------------------------------------------------------------ living simulation (stands in for the real bridges until they are connected)
   let acc = 0;
+  fx.vacuum.on(() => syncVac(true));
+  function syncVac(force) { const d = byId.vacuum_roborock_qrevo2, v = fx.vacuum.state, st = v.phase === 'docked' && v.battery < 99.5 ? 'charging' : v.phase; Object.assign(d.state, { status: st, battery_pct: Math.round(v.battery), ...(v.area > 0 ? { last_area_m2: +v.area.toFixed(1) } : {}) }); if (force) emit(d.id); }
   function update(dt) {
-    updatePins(); positionCard();
-    acc += dt; if (acc > 0.5) { acc = 0; if (byId.vacuum.on) refreshTelemetry(); }
+    acc += dt; if (acc < 0.5) return; const h = acc; acc = 0;
+    const pump = byId.water_hydrofor_main, irr = byId.water_irrigation_ctrl, p = pump.state, i = irr.state;
+    let zones = 0; for (const z of i.zones) if (z.active) { zones++; z.left_s = Math.max(0, z.left_s - h); if (z.left_s === 0) callAction(irr.id, 'toggle_zone', z.id); }
+    if (zones && !p.main_valve_open) { ACTIONS.irrigation.stop_all(irr); zones = 0; emit(irr.id); }
+    if (p.test_s > 0) p.test_s = Math.max(0, p.test_s - h); const flow = zones * 14 + (p.test_s > 0 ? 18 : 0), run = flow > 0 && (p.main_valve_open || p.test_s > 0);
+    p.pressure_bar = +(p.pressure_bar + ((run ? 2.7 + 0.12 * Math.sin(performance.now() / 900) : 3.2) - p.pressure_bar) * 0.25).toFixed(2); const ch = run !== p.pump_running || flow !== p.flow_lpm; p.pump_running = run; p.flow_lpm = run ? flow : 0; fx.pump.setOn(run); if (run || ch) emit(pump.id); if (zones) emit(irr.id);
+    const b = byId.heat_wood_boiler.state, burn = b.status !== 'standby', t = byId.heat_buffer_tank.state, v = byId.heat_viessmann_ctrl.state, ease = (a, to, k) => +(a + (to - a) * k * h).toFixed(1);
+    b.flue_temp_c = ease(b.flue_temp_c, burn ? 186 : 42, 0.05); b.water_temp_c = ease(b.water_temp_c, burn ? 81 : 64, 0.03); t.charge_pct = Math.min(100, Math.max(12, +(t.charge_pct + (burn ? 0.22 : v.pump_active ? -0.004 : 0) * h).toFixed(3))); t.top_temp_c = +(48 + t.charge_pct * 0.243).toFixed(0); t.bottom_temp_c = +(34 + t.charge_pct * 0.19).toFixed(0);
+    if (burn) { if (b.status === 'heating' && b.flue_temp_c > 150) b.status = 'burning'; emit('heat_wood_boiler'); emit('heat_buffer_tank'); fx.buffer.charge = t.charge_pct / 100; }
+    v.supply_temp_c = ease(v.supply_temp_c, v.pump_active ? 30 + (v.target_indoor_c - v.outdoor_temp_c) * 0.8 : 24, 0.1);
+    const g = byId.cover_garage_door.state, o = Math.round(cutaway.door.open * 100); if (o !== g.open_pct) { g.open_pct = o; g.position = cutaway.door.moving ? (cutaway.door.target > cutaway.door.open ? 'opening' : 'closing') : o === 0 ? 'closed' : o === 100 ? 'open' : 'stopped'; emit('cover_garage_door'); } else if (!cutaway.door.moving && /ing$/.test(g.position)) { g.position = o === 0 ? 'closed' : o === 100 ? 'open' : 'stopped'; emit('cover_garage_door'); }
+    const m = byId.sec_pir_zones.state; if (m.motion_detected && !fx.security.motion) { m.motion_detected = false; emit('sec_pir_zones'); }
+    if (fx.vacuum.active || fx.vacuum.state.phase === 'washing' || byId.vacuum_roborock_qrevo2.state.status !== 'docked') { syncVac(false); emit('vacuum_roborock_qrevo2'); }
   }
-
-  return { devices, byId, update, setPreset, toggleGarage, bindUI, set, toggle, openCard, closeCard, get preset() { return currentPreset; }, presets: Object.keys(PRESETS) };
+  // spoken state for cards and lists
+  const n1 = (v) => Number(v).toFixed(1).replace('.', ',');
+  const VAC = { docked: 'V dokovací stanici', charging: 'Nabíjí se', undocking: 'Vyjíždí ze stanice', cleaning: 'Uklízí', paused: 'Pozastaveno', returning: 'Vrací se do stanice', docking: 'Zajíždí do stanice', washing: 'Pere mopy a vysypává nádobu' };
+  function text(d) {
+    const s = d.state;
+    switch (d.type) {
+      case 'light': return s.on ? (d.dimmable ? `Zapnuto · ${Math.round(s.level * 100)} %` : 'Zapnuto') : 'Vypnuto'; case 'vacuum': return `${VAC[s.status] || s.status} · ${s.battery_pct} %`; case 'tv': return s.power ? s.source : 'Vypnuto';
+      case 'soundbar': return s.power ? (s.muted ? 'Ztlumeno' : `Hlasitost ${s.volume}`) : 'Vypnuto'; case 'alarm': return { disarmed: 'Odjištěno · připraveno', armed_home: 'Zajištěno · doma', armed_away: 'Zajištěno · nepřítomnost' }[s.mode];
+      case 'pir': return s.motion_detected ? `Pohyb: ${s.last}` : 'Bez pohybu'; case 'pump': return `${n1(s.pressure_bar)} bar · ${s.pump_running ? `čerpá ${s.flow_lpm} l/min` : s.main_valve_open ? 'v pohotovosti' : 'přívod uzavřen'}`;
+      case 'irrigation': { const z = s.zones.filter((q) => q.active); return z.length ? `Zavlažuje: ${z.map((q) => q.name.toLowerCase()).join(', ')}` : s.rain_delay ? 'Odloženo kvůli dešti' : `Další spuštění ${s.next_schedule}`; }
+      case 'boiler': return s.status === 'standby' ? `Pohotovost · ${n1(s.water_temp_c)} °C` : `${s.status === 'burning' ? 'Hoří' : 'Zatápí'} · spaliny ${Math.round(s.flue_temp_c)} °C`; case 'buffer': return `Nabito ${Math.round(s.charge_pct)} % · ${s.top_temp_c} / ${s.bottom_temp_c} °C`;
+      case 'thermostat': return s.mode === 'off' ? 'Vypnuto' : `${n1(s.target_indoor_c)} °C · topná voda ${Math.round(s.supply_temp_c)} °C`; case 'gas': return s.modulation_pct > 0 ? `Topí · ${s.modulation_pct} %` : `Záloha · ${n1(s.pressure_bar)} bar`;
+      case 'cover': return { closed: 'Zavřeno', open: 'Otevřeno', opening: `Otevírá se · ${s.open_pct} %`, closing: `Zavírá se · ${s.open_pct} %`, stopped: `Zastaveno · ${s.open_pct} %` }[s.position]; case 'fire': return s.on ? 'Hoří' : 'Vyhaslý'; case 'blinds': return s.position_pct > 0 ? `Zatažené na ${s.position_pct} %` : 'Vytažené';
+    }
+    return '';
+  }
+  const api = { devices, byId, isOn, running, watts, text, setState, callAction, toggle, setScene, setNight, update, on: (f) => { listeners.add(f); return () => listeners.delete(f); }, get scene() { return scene; }, get autoLights() { return autoLights; }, actionsOf: (id) => Object.keys(ACTIONS[byId[id].type]), scenes: Object.keys(SCENES), schemaCount: devices.filter((d) => !d.extra).length };
+  // automation surface: window.__HOME__.callAction('light_living_pillar_uplights', 'turn_on', 0.8)
+  window.__HOME__ = { version: 5, list: () => devices.map((d) => ({ id: d.id, group: d.group, room: d.room, name: d.name, type: d.type, actions: api.actionsOf(d.id) })), getState: (id) => (id ? structuredClone(byId[id].state) : Object.fromEntries(devices.map((d) => [d.id, structuredClone(d.state)]))), setState, callAction, setScene, subscribe: api.on };
+  for (const d of devices) apply(d);
+  return api;
 }

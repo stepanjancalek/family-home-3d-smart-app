@@ -26,13 +26,12 @@ export const OBSTACLES = {
     sofa_chaise: rc(-1.12, -3.35, 0.88, 1.95),
     coffee_table: rc(-2.40, -3.40, 1.02, 1.02),
     sofa_corner_plant: rc(-0.42, -5.00, 0.36, 0.36),
-    dining_table: rc(-4.02, 0.20, 0.95, 1.85),
-    dining_chair_w1: rc(-4.40, -0.27, 0.53, 0.47),
-    dining_chair_w2: rc(-4.40, 0.67, 0.53, 0.47),
-    dining_chair_e1: rc(-3.64, -0.27, 0.53, 0.47),
-    dining_chair_e2: rc(-3.64, 0.67, 0.53, 0.47),
-    dining_chair_s: rc(-4.02, -0.72, 0.47, 0.53),
-    dining_chair_n: rc(-4.02, 1.12, 0.47, 0.53),
+    dining_table: [-4.555, -2.655, -0.275, 0.675],         // long side along X (IMG_5212); v8_r5.TABLE / CHAIRS
+    dining_chair_n1: rc(-3.900, 0.580, 0.48, 0.55),        // black, kitchen side
+    dining_chair_n2: rc(-3.150, 0.625, 0.57, 0.62),
+    dining_chair_s1: rc(-3.900, -0.180, 0.48, 0.55),       // white, living-room side
+    dining_chair_s2: rc(-3.150, -0.185, 0.49, 0.55),
+    dining_chair_w: rc(-4.440, 0.200, 0.53, 0.47),         // white, terrace end
     planter_1: rc(-2.32, -0.30, 0.47, 0.86),              // 27 cm to the column: room for the flush floor uplights (IMG_5233)
     planter_2: rc(-2.32, 0.70, 0.47, 0.86),
     ficus_pot: rc(-2.32, -1.80, 0.42, 0.42),
@@ -83,7 +82,7 @@ export const OBSTACLES = {
   },
   // basement storey, LiDAR registered (audit/round4_lidar_registration.json, measurements.basement_1pp)
   '1PP': {
-    garage_shelf: [3.11, 3.99, 1.66, 2.06],                 // the car stands on the drive now: see VEHICLES
+    garage_shelf: [3.11, 3.99, 1.66, 2.06],                 // no car in the model, garage and drive stay empty
     garage_firewood: [4.55, 5.68, 1.62, 2.06],
     firewood_pit: [0.53, 1.75, 2.00, 5.20],                 // sunken boiler pit (floor Y -1.67) with buffer tank, boiler and firewood
     boiler_cylinder: [1.27, 1.88, 2.95, 3.53],
@@ -104,6 +103,8 @@ export const OBSTACLES = {
 // Circulation probes: [label, floor, [ax, az], [bx, bz]] — the widest path A->B must be >= 0.80 m everywhere.
 export const PASSAGES = [
   ['Kitchen aisle (West run <-> East walnut wall)', '1NP', [-4.30, 2.60], [-4.30, 5.00]],
+  ['Dining: kitchen -> between the end chair and the terrace door -> living room', '1NP', [-4.30, 2.60], [-4.30, -1.20]],
+  ['Dining: hall -> corridor between planters and stairs -> living room', '1NP', [-1.00, 2.50], [-1.00, -2.00]],
   ['Vestibule: front door -> inner glass door', '1NP', [-0.95, 5.10], [-0.95, 2.60]],
   ['Vestibule: glass door -> Guest WC door', '1NP', [-0.80, 3.60], [-2.34, 4.40]],
   ['Bathroom: doorway -> room centre', '2NP', [3.20, -0.03], [4.45, -0.03]],
@@ -127,9 +128,6 @@ export const BUILDINGS = {
   cellar: { rect: [1.29, 5.57, -25.36, -21.19], pivot: [3.43, -23.27], yaw: 0.06 },
   kulna: [[-12.64, -14.93], [-16.36, -14.45], [-17.10, -19.52], [-13.38, -20.00]], well: [4.24, -19.21], firepit: [-1.35, -25.05],
 };
-
-// Brown GLC 220 d on the front drive: centre, heading (rad, 0 = +Z) and real size
-export const VEHICLES = { glc220d: { x: 4.72, z: 10.30, yaw: 0.235, length: 4.660, width: 1.890, height: 1.640 } };
 
 // Stair clear widths are measured from the build script treads/steps; the minimum walkable width is checked there.
 export const MIN_CLEAR = 0.80;
