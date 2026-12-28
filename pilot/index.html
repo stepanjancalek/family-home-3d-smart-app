@@ -1,0 +1,15 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#15181a"><title>Obývací pokoj a jídelna – 3D prohlídka</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script></head><body>
+<canvas id="view" tabindex="0" aria-label="3D pohled. Tažením se rozhlížíte, klávesami W A S D nebo šipkami chodíte"></canvas>
+<div id="load" role="status"><div><b>Obývací pokoj a jídelna</b><span id="loadText">Načítám…</span><i><u id="loadBar"></u></i></div></div>
+<div id="stick" hidden aria-label="Chůze"><i></i></div>
+<nav id="moods" hidden aria-label="Denní doba"></nav>
+<button id="open" hidden aria-expanded="false" aria-controls="panel">Ovládání</button>
+<aside id="panel" hidden><header><h1>Ovládání</h1><button id="fold">Zavřít</button></header>
+<section><h2>Pohledy</h2><div class="seg" id="views"></div></section>
+<section><h2>Světla <span><button id="allOn">Vše</button> <button id="allOff">Nic</button></span></h2><div id="lights"></div></section>
+<section><h2>Místnost</h2><div id="extras"></div></section>
+<section><h2>Žaluzie</h2><div class="seg three" id="blindset"></div><label class="sl">Zatažení<input type="range" id="blinds" min="0" max="1" step=".01"><output></output></label></section>
+<section><h2>Obraz</h2><label class="sl">Jas<input type="range" id="expo" min="-1.5" max="1.5" step=".05"><output></output></label></section>
+<p id="help"></p></aside>
+<script type="module" src="app.js"></script><noscript>Prohlídka potřebuje JavaScript.</noscript></body></html>

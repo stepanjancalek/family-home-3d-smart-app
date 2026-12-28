@@ -1,0 +1,17 @@
+# Obývací pokoj a jídelna – 3D prohlídka
+
+Funguje bez internetu v běžném prohlížeči na počítači i v telefonu.
+
+Prohlížeče neotevřou 3D soubory dvojklikem, proto nejdřív spusťte malý místní server:
+
+    cd web_walkthrough
+    python3 -m http.server 8000
+
+Potom otevřete http://localhost:8000. Na telefonu ve stejné síti použijte adresu počítače místo `localhost`.
+
+- **Rozhlížení:** tažením. **Chůze:** kruh vlevo dole (telefon), W A S D nebo šipky (počítač), nebo klepnutí na podlahu.
+- **Klepnutí** na lampu, televizi nebo krb je zapne či vypne.
+- **Dole:** Den, Zlatá hodinka, Večer, Noc + TV. **Ovládání:** pohledy, světla, krb, televize, žaluzie, jas.
+- **Přímé odkazy:** `?mood=night&view=3` (mood: day, golden, dusk, night; view: 0 až 7), `&q=lo` menší textury, `&q=hi` větší.
+
+Světlo je předem spočítané v Blenderu (Cycles), zvlášť pro každý okruh, a v prohlížeči se jen míchá.
