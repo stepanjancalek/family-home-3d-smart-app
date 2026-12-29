@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './lib/GLTFLoader.js';
 import {DRACOLoader} from './lib/DRACOLoader.js';
-import {Nodes,weights,need as needs,LUT} from './nodes.js?v=38';
+import {Nodes,weights,need as needs,LUT} from './nodes.js?v=39';
 const $=id=>document.getElementById(id), canvas=$('view'), Q=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||Q.has('touch');
 const fail=e=>{$('loadText')&&($('loadText').textContent='Některé soubory se nenačetly. Zkuste stránku obnovit.'); throw e;};
 const FAST=Q.has('fast');   // test switch: no fades
-const S=await fetch('assets/scene.json?v=38').then(r=>r.json()).catch(fail);
+const S=await fetch('assets/scene.json?v=39').then(r=>r.json()).catch(fail);
 let renderer; try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}catch(e){$('loadText').textContent='Tento prohlížeč neumí zobrazit 3D (WebGL 2).'; throw e;}
 const TIER=Q.get('q')||(touch||renderer.capabilities.maxTextureSize<8192||(navigator.deviceMemory||8)<8?'lo':'hi');
 let ratio=Math.min(devicePixelRatio||1,2); renderer.setPixelRatio(ratio); renderer.toneMapping=THREE.AgXToneMapping; renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -23,17 +23,17 @@ const ROOMS=[['Obývák',['living','spots','cove','pillar'],['fire','tv']],['Jí
 const NAME={...Object.fromEntries(LIGHTS.map(l=>[l[0],l[1]])),fire:'Krb',tv:'Televize'};
 const baked=l=>S.groups.every(g=>S.max[g][l]!=null);
 const moods=Object.keys(MOODS).filter(m=>baked(m)), circuits=LIGHTS.filter(c=>baked(c[0]));
-const target={dim:1,blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}, now={dim:1,blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}; for(const m in MOODS){target.sky[m]=0; now.sky[m]=0;} for(const c of LIGHTS){target.lights[c[0]]=0; now.lights[c[0]]=0;}
+const target={out:0,dim:1,blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}, now={out:0,dim:1,blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}; for(const m in MOODS){target.sky[m]=0; now.sky[m]=0;} for(const c of LIGHTS){target.lights[c[0]]=0; now.lights[c[0]]=0;}
 let mood=null, need=true;
 
 /* ---------- loading: four downloads at a time, each retried */
 let done=0,total=3; const tick=()=>{done++; $('loadBar').style.width=100*done/total+'%'; $('loadText').textContent=`Načítám ${Math.round(100*done/total)} %`;};
 let run=0; const wait=[]; const slot=async f=>{if(run>=4)await new Promise(r=>wait.push(r)); run++; try{for(let k=0;;k++){try{return await f();}catch(e){if(k>=4)throw e; await new Promise(r=>setTimeout(r,250*(k+1)));}}}finally{run--; wait.shift()?.();}};
 const loader=new THREE.TextureLoader(), jobs=[];
-const tex=(u,o={})=>{const t=new THREE.Texture(); total++; if(o.grey)t.format=THREE.RedFormat; jobs.push(slot(()=>loader.loadAsync(`assets/${TIER}/${u}.webp?v=38`)).then(q=>{t.image=q.image; t.colorSpace=THREE.NoColorSpace; t.flipY=!!o.pano; t.anisotropy=o.aniso||1; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(o.pano)t.wrapS=THREE.RepeatWrapping; t.needsUpdate=true; tick();})); return t;};
+const tex=(u,o={})=>{const t=new THREE.Texture(); total++; if(o.grey)t.format=THREE.RedFormat; jobs.push(slot(()=>loader.loadAsync(`assets/${TIER}/${u}.webp?v=39`)).then(q=>{t.image=q.image; t.colorSpace=THREE.NoColorSpace; t.flipY=!!o.pano; t.anisotropy=o.aniso||1; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(o.pano)t.wrapS=THREE.RepeatWrapping; t.needsUpdate=true; tick();})); return t;};
 const get=u=>slot(()=>loader.loadAsync(u)), black=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1); black.needsUpdate=true;
 /* room panorama (reflections) and garden seen from the terrace / the garden window, one picture per mood, fetched when first needed */
-const WORLD=['room','gw','gs'], world={}; const worldTex=(w,m)=>world[w+m]??=get(`assets/${TIER}/${w}_${m}.webp?v=38`).then(t=>{t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(w==='room')t.wrapS=THREE.RepeatWrapping; return t;}).catch(e=>{delete world[w+m]; throw e;});
+const WORLD=['room','gw','gs'], world={}; const worldTex=(w,m)=>world[w+m]??=get(`assets/${TIER}/${w}_${m}.webp?v=39`).then(t=>{t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(w==='room')t.wrapS=THREE.RepeatWrapping; return t;}).catch(e=>{delete world[w+m]; throw e;});
 
 /* ---------- shaders */
 const F=v=>(+v).toFixed(6), V3=a=>`vec3(${a.map(F).join(',')})`;
@@ -75,7 +75,7 @@ function lit(g,img){
 
 /* ---------- house */
 const draco=new DRACOLoader().setDecoderPath('./lib/draco/'), root=new THREE.Group(), emit={}; scene.add(root);
-const glb=await slot(()=>new GLTFLoader().setDRACOLoader(draco).loadAsync('assets/house.glb?v=38')).catch(fail); tick(); draco.dispose();
+const glb=await slot(()=>new GLTFLoader().setDRACOLoader(draco).loadAsync('assets/house.glb?v=39')).catch(fail); tick(); draco.dispose();
 for(const o of [...glb.scene.children]){const n=o.name;
   if(n.startsWith('EMIT_')){const id=n.slice(5); o.traverse(m=>{if(m.isMesh){m.material=new THREE.MeshBasicMaterial({color:0,side:THREE.DoubleSide}); m.userData.lamp=id; (emit[id]??=[]).push(m.material);}});}
   else if(S.groups.includes(n)){const m=lit(n); o.traverse(q=>{if(q.isMesh)q.material=m;});}
@@ -110,7 +110,7 @@ const R=S.fire, flames=[0,1,2].map(k=>{const x=R.x-.09*k+.05,w=R.w*(1-.12*k)/2,h
 let W=null;
 function paint(){
   const b=now.blinds, k=now.sky, flick=1+.13*Math.sin(clock*7.1)*Math.sin(clock*3.3)+.08*Math.sin(clock*17.7);
-  const on={}; for(const l in now.lights)on[l]=now.lights[l]*now.dim; W=weights(k,on,now.tv,now.fire*flick,now.expo); const L=W.lamp;
+  const on={}; for(const l in now.lights)on[l]=now.lights[l]*now.dim; W=weights(k,on,now.tv,now.fire*flick,now.expo-now.out*(1.8*k.day+.9*k.golden)); const L=W.lamp;
   wRGB.value[0]=W.day*(1-b); wRGB.value[1]=W.golden*(1-b); U.skyw.value.set(...W.sky).multiplyScalar(1-b); closed.value.set(...W.closed);
   for(const {l,i} of live)wQ.value[i]= l==='dusk'?1: l==='night'?L.moon*(1-b): l==='closed'?b: L[l]??0;
   U.expo.value=W.expo; U.fire.value=L.fire; U.tv.value=now.tv;
@@ -121,7 +121,7 @@ function paint(){
 }
 async function setWorld(m){const [r,g,h]=await Promise.all(WORLD.map(w=>worldTex(w,m))); const P=S.pano; return()=>{const s=(a,b,t)=>{U[a].value=U[b].value&&U[b].value!==black?U[b].value:t; U[b].value=t;}; s('rA','rB',r); s('gA','gB',g); s('hA','hB',h); U.mA.value=U.mB.value; U.mB.value=P['room_'+m]; const q=U.gm.value; q.set(q.y,P['gw_'+m],q.w,P['gs_'+m]); if(U.rA.value===r){U.mA.value=U.mB.value; q.x=q.y; q.z=q.w;} U.rk.value=0; U.rmean.value=P[`room_${m}_mean`]||.4;};}
 function animate(dt){ let busy=false; const slow_=1-Math.exp(-dt*6), quick=1-Math.exp(-dt*11), go=(o,t,k,a=slow_)=>{const d=t[k]-o[k]; if(Math.abs(d)<.002){if(d!==0){o[k]=t[k]; busy=true;}}else{o[k]+=d*a; busy=true;}};
-  ['blinds','expo'].forEach(k=>go(now,target,k)); ['dim','tv','fire'].forEach(k=>go(now,target,k,quick)); for(const k in target.sky)go(now.sky,target.sky,k); for(const k in target.lights)go(now.lights,target.lights,k,quick); go(rkO,{v:1},'v'); U.rk.value=U.lutK.value=rkO.v; return busy;}
+  target.out=+(cam.position.x<-5.72||cam.position.z<-5.6); ['blinds','expo','out'].forEach(k=>go(now,target,k)); ['dim','tv','fire'].forEach(k=>go(now,target,k,quick)); for(const k in target.sky)go(now.sky,target.sky,k); for(const k in target.lights)go(now.lights,target.lights,k,quick); go(rkO,{v:1},'v'); U.rk.value=U.lutK.value=rkO.v; return busy;}
 const rkO={v:1};
 let shown=null;
 async function setMood(m){ if(mood===m)return; mood=m; ui(); const p=MOODS[m], sky={[m]:1}, n=nodeHere(); let a;   // fetch what the new mood needs first, then fade
@@ -222,6 +222,6 @@ let last=performance.now(),clock=0,slow=0,idle=null; function frame(t){requestAn
   if(need){need=false; paint(); picture(); cam.rotation.set(pitch,yaw,0); cam.updateMatrixWorld(); renderer.render(scene,cam); if(raw>.034&&raw<.3)slow++; else slow=Math.max(0,slow-.5); if(slow>25&&ratio>1){ratio=Math.max(1,ratio-.35); renderer.setPixelRatio(ratio); fit(); slow=0;}}}
 await Promise.all(jobs).catch(fail); fit(); go(S.views[+(Q.get('view')||0)]||S.views[0],true); if(Q.has('blinds'))target.blinds=+Q.get('blinds');
 await setMood(moods.includes(Q.get('mood'))?Q.get('mood'):moods[0]); if(!shown)fail(Error('world')); if(Q.has('fire'))target.fire=1; if(Q.has('lights')){const on=Q.get('lights').split(','); for(const k in target.lights)target.lights[k]=+on.includes(k);} if(Q.has('ev'))target.expo=+Q.get('ev');
-for(const k of ['blinds','expo','tv','fire'])now[k]=target[k]; Object.assign(now.sky,target.sky); Object.assign(now.lights,target.lights); rkO.v=1; ui(); if(nodeHere()&&pan.nodes.has(nodeHere()))fade.v=.98;
+target.out=+(cam.position.x<-5.72||cam.position.z<-5.6); for(const k of ['blinds','expo','tv','fire','out'])now[k]=target[k]; Object.assign(now.sky,target.sky); Object.assign(now.lights,target.lights); rkO.v=1; ui(); if(nodeHere()&&pan.nodes.has(nodeHere()))fade.v=.98;
 $('load').remove(); if(!Q.has('bare')){for(const id of ['moods','open','panel'])$(id).hidden=false; $('stick').hidden=!touch; panel(Q.has('panel')); if(!Q.has('fast'))setTimeout(()=>toast(touch?'Klepněte na světlo a zapnete ho či vypnete':'Klikněte na světlo a zapnete ho či vypnete',null,4200),900);}
 window.app={pan,NODES,slots,UP,get atNode(){return atNode;},get fade(){return fade.v;},target,now,setMood,go,cam,S,renderer,ui,tap,aim,HOT,step,TIER,paint,U,scene}; requestAnimationFrame(t=>{last=t; frame(t); requestAnimationFrame(()=>document.body.dataset.ready='1');});
