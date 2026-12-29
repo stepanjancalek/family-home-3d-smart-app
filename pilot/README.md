@@ -14,4 +14,4 @@ Potom otevřete http://localhost:8000. Na telefonu ve stejné síti použijte ad
 - **Dole:** Den, Zlatá hodinka, Večer, Noc + TV. **Ovládání:** pohledy, světla, krb, televize, žaluzie, jas.
 - **Přímé odkazy:** `?mood=night&view=3` (mood: day, golden, dusk, night; view: 0 až 7), `&q=lo` menší textury, `&q=hi` větší.
 
-Světlo je předem spočítané v Blenderu (Cycles), zvlášť pro každý okruh, a v prohlížeči se jen míchá.
+Na připravených místech vidíte celý prostor přímo z Blenderu (Cycles). Při chůzi se tytéž obrazy promítají na 3D model. Světlo je spočítané předem, zvlášť pro každý okruh, a v prohlížeči se jen míchá.
