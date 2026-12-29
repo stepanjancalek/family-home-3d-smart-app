@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './lib/GLTFLoader.js';
 import {DRACOLoader} from './lib/DRACOLoader.js';
-import {Nodes,weights,need as needs,LUT} from './nodes.js?v=37';
+import {Nodes,weights,need as needs,LUT} from './nodes.js?v=38';
 const $=id=>document.getElementById(id), canvas=$('view'), Q=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||Q.has('touch');
 const fail=e=>{$('loadText')&&($('loadText').textContent='Některé soubory se nenačetly. Zkuste stránku obnovit.'); throw e;};
 const FAST=Q.has('fast');   // test switch: no fades
-const S=await fetch('assets/scene.json?v=37').then(r=>r.json()).catch(fail);
+const S=await fetch('assets/scene.json?v=38').then(r=>r.json()).catch(fail);
 let renderer; try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}catch(e){$('loadText').textContent='Tento prohlížeč neumí zobrazit 3D (WebGL 2).'; throw e;}
 const TIER=Q.get('q')||(touch||renderer.capabilities.maxTextureSize<8192||(navigator.deviceMemory||8)<8?'lo':'hi');
 let ratio=Math.min(devicePixelRatio||1,2); renderer.setPixelRatio(ratio); renderer.toneMapping=THREE.AgXToneMapping; renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -19,19 +19,21 @@ const MOODS={ // switches that are on in each mood; brightness per mood is in no
  dusk:{label:'Večer',lights:['living','dining','spots','cove','pillar','floorl','kitchen','hall','terrace']},
  night:{label:'Noc + TV',tv:1,lights:['living','dining','spots','cove','pillar','floorl','kitchen','hall','terrace']}};
 const LIGHTS=[['dining','Lampy nad stolem',[1,.60,.28]],['living','Lampa v obýváku',[1,.60,.28]],['spots','Stropní bodovky',[1,.70,.42]],['cove','LED pásek a polička',[1,.70,.34]],['pillar','Kostky na sloupu',[1,.60,.28]],['floorl','Podlaha a schody',[1,.70,.42]],['kitchen','Kuchyň',[1,.86,.68]],['hall','Chodba',[1,.60,.28]],['terrace','Terasa',[1,.60,.28]]];
+const ROOMS=[['Obývák',['living','spots','cove','pillar'],['fire','tv']],['Jídelna',['dining'],[]],['Kuchyň',['kitchen'],[]],['Terasa',['terrace'],[]],['Chodba',['hall','floorl'],[]]];
+const NAME={...Object.fromEntries(LIGHTS.map(l=>[l[0],l[1]])),fire:'Krb',tv:'Televize'};
 const baked=l=>S.groups.every(g=>S.max[g][l]!=null);
 const moods=Object.keys(MOODS).filter(m=>baked(m)), circuits=LIGHTS.filter(c=>baked(c[0]));
-const target={blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}, now={blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}; for(const m in MOODS){target.sky[m]=0; now.sky[m]=0;} for(const c of LIGHTS){target.lights[c[0]]=0; now.lights[c[0]]=0;}
+const target={dim:1,blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}, now={dim:1,blinds:0,expo:0,tv:0,fire:0,sky:{},lights:{}}; for(const m in MOODS){target.sky[m]=0; now.sky[m]=0;} for(const c of LIGHTS){target.lights[c[0]]=0; now.lights[c[0]]=0;}
 let mood=null, need=true;
 
 /* ---------- loading: four downloads at a time, each retried */
 let done=0,total=3; const tick=()=>{done++; $('loadBar').style.width=100*done/total+'%'; $('loadText').textContent=`Načítám ${Math.round(100*done/total)} %`;};
 let run=0; const wait=[]; const slot=async f=>{if(run>=4)await new Promise(r=>wait.push(r)); run++; try{for(let k=0;;k++){try{return await f();}catch(e){if(k>=4)throw e; await new Promise(r=>setTimeout(r,250*(k+1)));}}}finally{run--; wait.shift()?.();}};
 const loader=new THREE.TextureLoader(), jobs=[];
-const tex=(u,o={})=>{const t=new THREE.Texture(); total++; if(o.grey)t.format=THREE.RedFormat; jobs.push(slot(()=>loader.loadAsync(`assets/${TIER}/${u}.webp?v=37`)).then(q=>{t.image=q.image; t.colorSpace=THREE.NoColorSpace; t.flipY=!!o.pano; t.anisotropy=o.aniso||1; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(o.pano)t.wrapS=THREE.RepeatWrapping; t.needsUpdate=true; tick();})); return t;};
+const tex=(u,o={})=>{const t=new THREE.Texture(); total++; if(o.grey)t.format=THREE.RedFormat; jobs.push(slot(()=>loader.loadAsync(`assets/${TIER}/${u}.webp?v=38`)).then(q=>{t.image=q.image; t.colorSpace=THREE.NoColorSpace; t.flipY=!!o.pano; t.anisotropy=o.aniso||1; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(o.pano)t.wrapS=THREE.RepeatWrapping; t.needsUpdate=true; tick();})); return t;};
 const get=u=>slot(()=>loader.loadAsync(u)), black=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1); black.needsUpdate=true;
 /* room panorama (reflections) and garden seen from the terrace / the garden window, one picture per mood, fetched when first needed */
-const WORLD=['room','gw','gs'], world={}; const worldTex=(w,m)=>world[w+m]??=get(`assets/${TIER}/${w}_${m}.webp?v=37`).then(t=>{t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(w==='room')t.wrapS=THREE.RepeatWrapping; return t;}).catch(e=>{delete world[w+m]; throw e;});
+const WORLD=['room','gw','gs'], world={}; const worldTex=(w,m)=>world[w+m]??=get(`assets/${TIER}/${w}_${m}.webp?v=38`).then(t=>{t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(w==='room')t.wrapS=THREE.RepeatWrapping; return t;}).catch(e=>{delete world[w+m]; throw e;});
 
 /* ---------- shaders */
 const F=v=>(+v).toFixed(6), V3=a=>`vec3(${a.map(F).join(',')})`;
@@ -73,7 +75,7 @@ function lit(g,img){
 
 /* ---------- house */
 const draco=new DRACOLoader().setDecoderPath('./lib/draco/'), root=new THREE.Group(), emit={}; scene.add(root);
-const glb=await slot(()=>new GLTFLoader().setDRACOLoader(draco).loadAsync('assets/house.glb?v=37')).catch(fail); tick(); draco.dispose();
+const glb=await slot(()=>new GLTFLoader().setDRACOLoader(draco).loadAsync('assets/house.glb?v=38')).catch(fail); tick(); draco.dispose();
 for(const o of [...glb.scene.children]){const n=o.name;
   if(n.startsWith('EMIT_')){const id=n.slice(5); o.traverse(m=>{if(m.isMesh){m.material=new THREE.MeshBasicMaterial({color:0,side:THREE.DoubleSide}); m.userData.lamp=id; (emit[id]??=[]).push(m.material);}});}
   else if(S.groups.includes(n)){const m=lit(n); o.traverse(q=>{if(q.isMesh)q.material=m;});}
@@ -87,7 +89,7 @@ const tvMesh=quad(S.tv,new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:
 { const [x0,x1,y0,y1,z]=[-2.775,-1.545,1.205,1.865,-5.3625], tl=await slot(()=>loader.loadAsync('assets/painting.jpg')).catch(fail); tl.colorSpace=THREE.NoColorSpace; tl.anisotropy=8; const m=quad([[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]],lit('shell',tl)), g=m.geometry; g.setAttribute('pic',g.attributes.uv.clone()); root.updateMatrixWorld(true); const rc=new THREE.Raycaster(), a=[];
   for(const [x,y] of [[x0,y1+.10],[x1,y1+.10],[x1,y1+.22],[x0,y1+.22]]){rc.set(new THREE.Vector3(x,y,z+.05),new THREE.Vector3(0,0,-1)); const h=rc.intersectObject(root,true)[0]; a.push(h?.uv?.x??.5,h?.uv?.y??.5);} g.setAttribute('uv',new THREE.Float32BufferAttribute(a,2)); }
 /* lamp shades: the bulb shows through the weave as a soft round glow, the inside is gold */
-const SHADES=[['living',[-2.733,1.615,-3.632],.2535,.245,.105],['dining',[-3.839,1.595,.33],.169,.175,.07],['dining',[-3.160,1.595,.31],.169,.175,.07]].map(([id,c,r,h,b])=>{const glow={value:0}, B=new THREE.Vector3(c[0],c[1]-.012,c[2]), G=[r*1.02,r*.965].map(q=>new THREE.CylinderGeometry(q,q,h,64,1,true)), mk=(side,body)=>{const m=new THREE.Mesh(G[+(side===THREE.BackSide)],new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side,uniforms:{...U,glow,B:{value:B}},vertexShader:vert,fragmentShader:`varying vec3 vP;uniform vec3 B;uniform float glow;${COMMON}void main(){vec3 v=normalize(vP-cameraPosition);float d=length(cross(B-vP,v))/${F(b)};${body}${ADD}}`})); m.position.set(...c); m.renderOrder=2; scene.add(m);}; mk(THREE.FrontSide,'float w=.85+.3*hash(floor(vP.xy*900.)+floor(vP.z*900.));gl_FragColor=vec4(vec3(1.,.66,.33)*(smoothstep(1.5,.62,d)*w*.95+.05*smoothstep(4.2,.3,d))*glow,1.);'); mk(THREE.BackSide,'gl_FragColor=vec4(vec3(1.,.60,.22)*(.22+.5*smoothstep(3.,.6,distance(vP,B)/.16))*glow,1.);'); return [id,glow];});
+const SHADES=[['living',[-2.733,1.615,-3.632],.2535,.245,.105],['dining',[-3.839,1.595,.33],.169,.175,.07],['dining',[-3.160,1.595,.31],.169,.175,.07]].map(([id,c,r,h,b])=>{const glow={value:0}, B=new THREE.Vector3(c[0],c[1]-.012,c[2]), G=[r*1.02,r*.965].map(q=>new THREE.CylinderGeometry(q,q,h,64,1,true)), mk=(side,body)=>{const m=new THREE.Mesh(G[+(side===THREE.BackSide)],new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side,uniforms:{...U,glow,B:{value:B}},vertexShader:vert,fragmentShader:`varying vec3 vP;uniform vec3 B;uniform float glow;${COMMON}void main(){vec3 v=normalize(vP-cameraPosition);float d=length(cross(B-vP,v))/${F(b)};${body}${ADD}}`})); m.position.set(...c); m.renderOrder=2; scene.add(m);}; mk(THREE.FrontSide,'float w=.85+.3*hash(floor(vP.xy*900.)+floor(vP.z*900.));gl_FragColor=vec4(vec3(1.,.56,.24)*(exp(-d*d*.62)*w+.04*smoothstep(4.2,.3,d))*glow,1.);'); mk(THREE.BackSide,'gl_FragColor=vec4(vec3(1.,.60,.22)*(.22+.5*smoothstep(3.,.6,distance(vP,B)/.16))*glow*3.,1.);'); return [id,glow];});
 const glassMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:U,vertexShader:vert,fragmentShader:`varying vec2 vUv;varying vec3 vP,vN;${COMMON}${ROOM}void main(){vec3 v=normalize(cameraPosition-vP),n=normalize(vN);if(dot(n,v)<0.)n=-n;float f=.08+.92*pow(1.-clamp(dot(n,v),0.,1.),5.);gl_FragColor=vec4(room(vP,reflect(-v,n),0.)*expo,f);${OUT}}`}); S.glass.forEach(p=>quad(p,glassMat));
 const blindCol={value:new THREE.Vector3()}, blindMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{...U,col:blindCol},vertexShader:vert,fragmentShader:`varying vec2 vUv;varying vec3 vP,vN;uniform vec3 col;${COMMON}void main(){float t=.94+.06*sin(vP.y*900.)*smoothstep(3.5,1.,distance(cameraPosition,vP));gl_FragColor=vec4(col*t*(.86+.14*vUv.y)*expo,1.);${OUT}}`});
 const blinds=S.blinds.map(b=>{const m=quad(b.quad,blindMat); m.geometry.translate(0,-b.top,0); m.position.y=b.top; m.userData=b; return m;});
@@ -108,23 +110,23 @@ const R=S.fire, flames=[0,1,2].map(k=>{const x=R.x-.09*k+.05,w=R.w*(1-.12*k)/2,h
 let W=null;
 function paint(){
   const b=now.blinds, k=now.sky, flick=1+.13*Math.sin(clock*7.1)*Math.sin(clock*3.3)+.08*Math.sin(clock*17.7);
-  W=weights(k,now.lights,now.tv,now.fire*flick,now.expo); const L=W.lamp;
+  const on={}; for(const l in now.lights)on[l]=now.lights[l]*now.dim; W=weights(k,on,now.tv,now.fire*flick,now.expo); const L=W.lamp;
   wRGB.value[0]=W.day*(1-b); wRGB.value[1]=W.golden*(1-b); U.skyw.value.set(...W.sky).multiplyScalar(1-b); closed.value.set(...W.closed);
   for(const {l,i} of live)wQ.value[i]= l==='dusk'?1: l==='night'?L.moon*(1-b): l==='closed'?b: L[l]??0;
   U.expo.value=W.expo; U.fire.value=L.fire; U.tv.value=now.tv;
   for(const [id,,rgb] of circuits)(emit[id]||[]).forEach(m=>m.color.setRGB(...rgb.map(v=>.35+.65*v)).multiplyScalar(5*Math.min(1.2,L[id])*(.4+.6*W.expo)+.03));
   const lamp=W.closedLamps, c=W.closed; blindCol.value.set(.70*(c[0]+.10*lamp),.62*(c[1]+.065*lamp),.48*(c[2]+.035*lamp)); blinds.forEach(m=>m.scale.y=Math.max(m.userData.min,b));
-  for(const [id,g] of SHADES)g.value=Math.min(1.3,L[id]||0)*.42;
+  for(const [id,g] of SHADES)g.value=.13*Math.min(1.5,L[id]||0);
   flames.forEach(m=>m.visible=now.fire>.02);
 }
 async function setWorld(m){const [r,g,h]=await Promise.all(WORLD.map(w=>worldTex(w,m))); const P=S.pano; return()=>{const s=(a,b,t)=>{U[a].value=U[b].value&&U[b].value!==black?U[b].value:t; U[b].value=t;}; s('rA','rB',r); s('gA','gB',g); s('hA','hB',h); U.mA.value=U.mB.value; U.mB.value=P['room_'+m]; const q=U.gm.value; q.set(q.y,P['gw_'+m],q.w,P['gs_'+m]); if(U.rA.value===r){U.mA.value=U.mB.value; q.x=q.y; q.z=q.w;} U.rk.value=0; U.rmean.value=P[`room_${m}_mean`]||.4;};}
-function animate(dt){ let busy=false; const a=1-Math.exp(-dt*6), go=(o,t,k)=>{const d=t[k]-o[k]; if(Math.abs(d)<.002){if(d!==0){o[k]=t[k]; busy=true;}}else{o[k]+=d*a; busy=true;}};
-  ['blinds','expo','tv','fire'].forEach(k=>go(now,target,k)); for(const k in target.sky)go(now.sky,target.sky,k); for(const k in target.lights)go(now.lights,target.lights,k); go(rkO,{v:1},'v'); U.rk.value=U.lutK.value=rkO.v; return busy;}
+function animate(dt){ let busy=false; const slow_=1-Math.exp(-dt*6), quick=1-Math.exp(-dt*11), go=(o,t,k,a=slow_)=>{const d=t[k]-o[k]; if(Math.abs(d)<.002){if(d!==0){o[k]=t[k]; busy=true;}}else{o[k]+=d*a; busy=true;}};
+  ['blinds','expo'].forEach(k=>go(now,target,k)); ['dim','tv','fire'].forEach(k=>go(now,target,k,quick)); for(const k in target.sky)go(now.sky,target.sky,k); for(const k in target.lights)go(now.lights,target.lights,k,quick); go(rkO,{v:1},'v'); U.rk.value=U.lutK.value=rkO.v; return busy;}
 const rkO={v:1};
 let shown=null;
 async function setMood(m){ if(mood===m)return; mood=m; ui(); const p=MOODS[m], sky={[m]:1}, n=nodeHere(); let a;   // fetch what the new mood needs first, then fade
   try{[a]=await Promise.all([setWorld(m),pan.lut(m),pan.lut(shown||m),n?Promise.race([pan.load(n,needs(sky,p.tv||0,target.blinds)),new Promise(r=>setTimeout(r,6000))]).catch(()=>{}):0]);}catch(e){if(mood===m)mood=shown; ui(); return;}
-  if(mood!==m)return; a(); await pan.table(shown||m,m); shown=m; U.lutA.value=pan.lutA.value; U.lutB.value=pan.lutB.value; rkO.v=0; U.rk.value=U.lutK.value=0;
+  if(mood!==m)return; a(); await pan.table(shown||m,m); shown=m; tone(m); U.lutA.value=pan.lutA.value; U.lutB.value=pan.lutB.value; rkO.v=0; U.rk.value=U.lutK.value=0;
   for(const k in target.sky)target.sky[k]=+(k===m); target.tv=p.tv?1:0; for(const k in target.lights)target.lights[k]=+p.lights.includes(k); ui();}
 
 /* ---------- Cycles panoramas */
@@ -149,17 +151,29 @@ function picture(){ // panoramas follow the same weights as the lightmaps
   slots.forEach((s,i)=>{const X='AB'[i], q=s.n&&pan.nodes.get(s.n); if(q&&s.k>0&&pan.lutB.value){q.bake(renderer,depthScene); q.used=performance.now(); UP['p'+X].value=q.rt.texture; UP['z'+X].value=q.depth.texture; UP['n'+X].value.set(...q.at); UP['k'+X].value=s.k;} else UP['k'+X].value=0;});}
 
 /* ---------- interface */
-const btn=(label,f)=>{const b=document.createElement('button'); b.textContent=label; b.onclick=f; return b;}, sw=(label,get,set)=>{const l=document.createElement('label'), i=Object.assign(document.createElement('input'),{type:'checkbox'}); l.className='sw'; l.append(label,i); i.setAttribute('role','switch'); i.onchange=()=>{set(i.checked); ui();}; l.sync=()=>i.checked=get()>.01; return l;};
-const syncs=[]; moods.forEach(m=>{const b=btn(MOODS[m].label,()=>setMood(m)); syncs.push(()=>b.setAttribute('aria-pressed',mood===m)); $('moods').append(b);});
-const toggle=(id,on)=>target.lights[id]=+on;
-circuits.forEach(([id,label])=>{const l=sw(label,()=>target.lights[id],on=>toggle(id,on)); syncs.push(l.sync); $('lights').append(l);});
-[['fire','Krb'],['tv','Televize']].filter(c=>baked(c[0])).forEach(([id,label])=>{const l=sw(label,()=>target[id],on=>target[id]=+on); syncs.push(l.sync); $('extras').append(l);});
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag); if(cls)e.className=cls; e.append(...kids); return e;}, btn=(label,f,cls)=>{const b=el('button',cls,label); b.type='button'; b.onclick=f; return b;};
+const syncs=[], has=id=>baked(id), get01=id=>id==='fire'||id==='tv'?target[id]:target.lights[id];
+/* light glass by day, dark glass in the evening */
+const tone=m=>{const d=m==='dusk'||m==='night'; document.body.dataset.tone=d?'dark':'light'; document.querySelector('meta[name=theme-color]').content=d?'#17191b':'#ece7dc';};
+let toastT=0; const toast=(text,on,ms=1500)=>{const t=$('toast'); t.textContent=text; t.dataset.on=on==null?'':on?'1':'0'; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),ms);};
+const toggle=(id,on)=>{if(id==='fire'||id==='tv')target[id]=+on; else target.lights[id]=+on;};
+const flip=(id,say)=>{const on=!get01(id); toggle(id,on); if(say)toast(`${NAME[id]}: ${on?'zapnuto':'vypnuto'}`,on); ui();};
+moods.forEach(m=>{const b=btn(MOODS[m].label,()=>setMood(m)); syncs.push(()=>b.setAttribute('aria-pressed',mood===m)); $('moods').append(b);});
+$('moods').append(btn('Odchod',()=>{circuits.forEach(c=>toggle(c[0],0)); target.tv=target.fire=0; toast('Všechno zhasnuto',false); ui();},'leave'));
+const knob=(id,label)=>{const b=btn('',()=>flip(id),'tile'); b.append(el('i'),el('span','',label)); syncs.push(()=>b.setAttribute('aria-pressed',get01(id)>.01)); return b;};
+for(const [room,ids,more] of ROOMS){ const L=ids.filter(has), X=more.filter(has); if(!L.length)continue;
+  const sub=el('small'), all=el('button','master',el('i')); all.type='button'; const head=el('div','head',el('div','',el('h3','',room),sub),all), card=el('section','card'+(L.length+X.length>2?' wide':''),head);
+  all.onclick=()=>{const on=!L.some(get01); L.forEach(id=>toggle(id,on)); ui();}; all.setAttribute('role','switch'); all.setAttribute('aria-label',`Světla: ${room}`);
+  syncs.push(()=>{const n=L.filter(get01).length; sub.textContent=n?(L.length>1?`Svítí ${n} ze ${L.length}`:'Svítí'):'Zhasnuto'; all.setAttribute('aria-checked',n>0); card.classList.toggle('lit',n>0);});
+  if(L.length+X.length>1)card.append(el('div','tiles',...[...L,...X].map(id=>knob(id,id==='hall'?'Stropní světlo':NAME[id])))); $('rooms').append(card);}
 [['Otevřené',0],['Napůl',.5],['Zavřené',1]].forEach(([t,v])=>{const b=btn(t,()=>{target.blinds=v; ui();}); syncs.push(()=>b.setAttribute('aria-pressed',target.blinds===v)); $('blindset').append(b);});
-for(const id of ['blinds','expo']){$(id).oninput=e=>{target[id]=+e.target.value; ui();}; syncs.push(()=>{$(id).value=target[id]; $(id).parentElement.querySelector('output').textContent=id==='expo'?(target.expo>0?'+':'')+target.expo.toFixed(1).replace('.',','):Math.round(target.blinds*100)+' %';});}
-$('allOn').onclick=()=>{circuits.forEach(c=>toggle(c[0],true)); ui();}; $('allOff').onclick=()=>{circuits.forEach(c=>target.lights[c[0]]=0); ui();};
-const panel=on=>{$('panel').hidden=!on; $('open').hidden=on; $('open').setAttribute('aria-expanded',on);}; $('open').onclick=()=>panel(true); $('fold').onclick=()=>panel(false);
+for(const id of ['blinds','dim','expo']){const i=$(id); i.oninput=e=>{target[id]=+e.target.value; ui();}; syncs.push(()=>{i.value=target[id]; i.style.setProperty('--v',(i.value-i.min)/(i.max-i.min)); i.parentElement.querySelector('output').textContent=id==='expo'?(target.expo>0?'+':'')+target.expo.toFixed(1).replace('.',','):Math.round(target[id]*100)+' %';});}
+const panel=on=>{document.body.classList.toggle('open',on); $('panel').inert=!on; $('open').setAttribute('aria-expanded',on);}; $('open').onclick=()=>panel(!document.body.classList.contains('open')); $('fold').onclick=()=>{panel(false); $('open').focus({preventScroll:true});};
+/* the drawer can be pulled down by its header */
+{ const h=$('grab'), P=$('panel'); let y0=null; h.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return; y0=e.clientY; h.setPointerCapture(e.pointerId); P.style.transition='none';}); h.addEventListener('pointermove',e=>{if(y0!=null)P.style.transform=`translateY(${Math.max(0,e.clientY-y0)}px)`;}); const up=e=>{if(y0==null)return; const d=e.clientY-y0; y0=null; P.style.transition=P.style.transform=''; if(d>70)panel(false);}; h.addEventListener('pointerup',up); h.addEventListener('pointercancel',up); }
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('open')){panel(false); $('open').focus({preventScroll:true});}});
 function ui(){syncs.forEach(f=>f()); need=true;}
-$('help').textContent=touch?'Tažením se rozhlížíte, kruhem vlevo dole chodíte. Klepnutím na podlahu tam dojdete, klepnutím na lampu, televizi nebo krb je zapnete či vypnete. Dvěma prsty přibližujete.':'Tažením se rozhlížíte, klávesami W A S D nebo šipkami chodíte, Shift zrychlí. Klepnutím na podlahu tam dojdete, klepnutím na lampu, televizi nebo krb je zapnete či vypnete. Kolečkem přibližujete.';
+$('help').textContent=touch?'Tažením se rozhlížíte, kruhem vlevo dole chodíte. Klepnutím na podlahu tam dojdete, klepnutím na světlo, televizi nebo krb je zapnete či vypnete. Dvěma prsty přibližujete.':'Tažením se rozhlížíte, klávesami W A S D nebo šipkami chodíte, Shift zrychlí. Kliknutím na podlahu tam dojdete, kliknutím na světlo, televizi nebo krb je zapnete či vypnete. Kolečkem přibližujete.';
 
 /* ---------- camera and walking */
 let yaw=0,pitch=0,fovBase=60,zoom=1,fly=null,walkTo=null; const EYE=1.62;
@@ -168,34 +182,46 @@ function go(v,jump){const nd=VIEW_NODE[S.views.indexOf(v)]; const d=new THREE.Ve
 S.views.forEach(v=>$('views').append(btn(v.label,()=>{go(v); if(innerWidth<=640)panel(false);})));
 const inside=(x,z)=>S.walk.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3])&&!S.blocks.some(r=>x>r[0]-.18&&x<r[1]+.18&&z>r[2]-.18&&z<r[3]+.18);
 function step(f,s){fly=null; const c=cam.position, x=c.x-Math.sin(yaw)*f+Math.cos(yaw)*s,z=c.z-Math.cos(yaw)*f-Math.sin(yaw)*s,free=!inside(c.x,c.z), x0=c.x,z0=c.z; if(free||inside(x,c.z))c.x=x; if(free||inside(c.x,z))c.z=z; c.x=Math.max(-9.1,Math.min(1.2,c.x)); c.z=Math.max(-5.9,Math.min(5.3,c.z)); c.y+=(EYE-c.y)*.12; need=true; return Math.hypot(c.x-x0,c.z-z0);}
-const keys={}, ptr=new Map(); let moved=0,downAt=0,pinch=0;
-canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId,[e.clientX,e.clientY]); if(ptr.size===1){moved=0; downAt=performance.now();} pinch=0; canvas.focus({preventScroll:true});});
-const end=e=>{if(ptr.delete(e.pointerId)&&e.type==='pointerup'&&!ptr.size&&moved<8&&performance.now()-downAt<350)tap(e.clientX,e.clientY); pinch=0;}; canvas.addEventListener('pointerup',end); canvas.addEventListener('pointercancel',end);
-canvas.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId); if(!p)return; const dx=e.clientX-p[0],dy=e.clientY-p[1]; moved+=Math.abs(dx)+Math.abs(dy); p[0]=e.clientX; p[1]=e.clientY; if(ptr.size===2){const [a,b]=[...ptr.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if(pinch){zoom=Math.max(.7,Math.min(3,zoom*d/pinch)); lens();} pinch=d;}else{const k=cam.fov/innerHeight*Math.PI/180*(touch?1.25:1); if(fly&&!fly.soft)fly=null; if(fly){fly.y0+=dx*k; fly.p0=Math.max(-1.45,Math.min(1.45,fly.p0+dy*k));} yaw+=dx*k; pitch=Math.max(-1.45,Math.min(1.45,pitch+dy*k));} need=true;});
+const keys={}, ptr=new Map(); let moved=0,downAt=0,pinch=0,x0=0,y0=0;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId,[e.clientX,e.clientY]); if(ptr.size===1){moved=0; downAt=e.timeStamp; x0=e.clientX; y0=e.clientY;}else moved=99; pinch=0; canvas.focus({preventScroll:true});});
+const end=e=>{if(ptr.delete(e.pointerId)&&e.type==='pointerup'&&!ptr.size&&moved<(e.pointerType==='touch'?12:6)&&e.timeStamp-downAt<400)tap(e.clientX,e.clientY); pinch=0;}; canvas.addEventListener('pointerup',end); canvas.addEventListener('pointercancel',end);
+canvas.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId); if(!p){if(e.pointerType==='mouse')hoverAt=[e.clientX,e.clientY]; return;} const dx=e.clientX-p[0],dy=e.clientY-p[1]; moved=Math.max(moved,Math.hypot(e.clientX-x0,e.clientY-y0)); p[0]=e.clientX; p[1]=e.clientY; if(ptr.size===2){const [a,b]=[...ptr.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if(pinch){zoom=Math.max(.7,Math.min(3,zoom*d/pinch)); lens();} pinch=d;}else{const k=cam.fov/innerHeight*Math.PI/180*(touch?1.25:1); if(fly&&!fly.soft)fly=null; if(fly){fly.y0+=dx*k; fly.p0=Math.max(-1.45,Math.min(1.45,fly.p0+dy*k));} yaw+=dx*k; pitch=Math.max(-1.45,Math.min(1.45,pitch+dy*k));} need=true;});
 canvas.addEventListener('wheel',e=>{zoom=Math.max(.7,Math.min(3,zoom*Math.exp(-e.deltaY*.001))); lens(); e.preventDefault();},{passive:false}); addEventListener('gesturestart',e=>e.preventDefault());
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return; keys[e.code]=1; if(e.code.startsWith('Arrow'))e.preventDefault();}); addEventListener('keyup',e=>keys[e.code]=0); addEventListener('blur',()=>{for(const k in keys)keys[k]=0;});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return; keys[e.code]=1; if(e.code.startsWith('Arrow'))e.preventDefault();}); addEventListener('keyup',e=>keys[e.code]=0); addEventListener('blur',()=>{for(const k in keys)keys[k]=0;});
 /* joystick */
 const joy=[0,0]; { const s=$('stick'), k=s.firstElementChild; let id=null; const mv=e=>{if(e.pointerId!==id)return; const r=s.getBoundingClientRect(); let x=(e.clientX-r.left-r.width/2)/42,y=(e.clientY-r.top-r.height/2)/42; const l=Math.hypot(x,y); if(l>1){x/=l;y/=l;} joy[0]=x; joy[1]=y; k.style.transform=`translate(${x*32}px,${y*32}px)`; walkTo=null; need=true;}, up=e=>{if(e.pointerId!==id)return; id=null; joy[0]=joy[1]=0; k.style.transform='';}; s.addEventListener('pointerdown',e=>{id=e.pointerId; s.setPointerCapture(id); mv(e); e.preventDefault();}); s.addEventListener('pointermove',mv); s.addEventListener('pointerup',up); s.addEventListener('pointercancel',up); }
-/* tap: switch a thing on or off, or walk to that place on the floor */
-const ray=new THREE.Raycaster(), HOT=[['living',[-2.733,1.62,-3.632],.36],['dining',[-3.84,1.56,.32],.33],['dining',[-3.14,1.56,.29],.33],['pillar',[-2.345,2.2,-1.6],.32]].map(h=>[h[0],new THREE.Vector3(...h[1]),h[2]]);
-function tap(x,y){ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam); const h=ray.intersectObjects([root,tvMesh],true)[0]; if(!h)return; const p=h.point;
-  if(h.object===tvMesh||(Math.abs(p.x+5.35)<.05&&p.y>.72&&p.y<1.43&&p.z>-2.95&&p.z<-1.71)){target.tv=target.tv?0:1; return ui();}
-  if(p.x<R.x+.2&&p.x>-5.75&&Math.abs(p.z-R.z)<.38&&p.y>.45&&p.y<1.01){target.fire=target.fire?0:1; return ui();}
-  const id=h.object.userData.lamp||HOT.find(q=>q[1].distanceTo(p)<q[2])?.[0]; if(id&&circuits.some(c=>c[0]===id)){toggle(id,!target.lights[id]); return ui();}
-  if(p.y<.12&&h.distance<14){fly=null; walkTo={x:p.x,z:p.z,n:0}; need=true;}}
+/* tap: switch a thing on or off, or walk to that place on the floor. Every lit part of the model is a target with a finger-sized margin; it counts only when nothing stands in front of it */
+const ray=new THREE.Raycaster(), HOT=[], hot=(id,lo,hi,slack=.12)=>HOT.push({id,box:new THREE.Box3(new THREE.Vector3(...lo),new THREE.Vector3(...hi)),slack});
+{ root.updateMatrixWorld(true); const v=new THREE.Vector3();
+  root.traverse(m=>{ if(!m.isMesh||!m.userData.lamp||!has(m.userData.lamp))return; const g=m.geometry,P=g.attributes.position,I=g.index, up=[...Array(P.count).keys()], at={}, f=i=>{while(up[i]!==i)i=up[i]=up[up[i]]; return i;};   // separate lamps = connected parts
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i); const k=[v.x,v.y,v.z].map(q=>Math.round(q*500)).join(); at[k]===undefined?at[k]=i:up[f(i)]=f(at[k]);} for(let i=0;i<I.count;i+=3){const a=f(I.getX(i)); up[f(I.getX(i+1))]=a; up[f(I.getX(i+2))]=a;}
+    const B={}; for(let i=0;i<P.count;i++)(B[f(i)]??=new THREE.Box3()).expandByPoint(v.fromBufferAttribute(P,i).applyMatrix4(m.matrixWorld)); for(const k in B)HOT.push({id:m.userData.lamp,box:B[k],slack:m.userData.lamp==='cove'?.45:.14});});
+  for(const [id,c,r,h] of [['living',[-2.733,1.615,-3.632],.2535,.245],['dining',[-3.839,1.595,.33],.169,.175],['dining',[-3.160,1.595,.31],.169,.175]])hot(id,[c[0]-r,c[1]-h/2,c[2]-r],[c[0]+r,c[1]+h/2,c[2]+r],.05);   // whole shades
+  if(has('hall'))hot('hall',[-1.15,2.2,2.5],[-.7,2.5,2.95],.3);
+  if(has('fire'))hot('fire',[R.x-.05,.45,R.z-.38],[R.x+.04,1.02,R.z+.38],.3); if(has('tv'))hot('tv',[-5.40,.72,-2.95],[-5.33,1.44,-1.71],.08); }
+const tmpB=new THREE.Box3(), tmpV=new THREE.Vector3(), HALL=new THREE.Box3(new THREE.Vector3(-1.5,1.25,2.),new THREE.Vector3(2.6,2.6,6.2)), walls=[...root.children,...blinds];
+function aim(x,y,px){ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),cam); const o=ray.ray.origin, tol=px*cam.fov/innerHeight*Math.PI/180; let hit; const first=()=>hit===undefined?hit=ray.intersectObjects(walls,true).find(h=>h.object.visible&&h.object.scale.y>.02)||null:hit;
+  for(const k of [0,.3,.6,1]){let best=null,bd=1e9; for(const h of HOT){const c=h.box.getCenter(tmpV), D=o.distanceTo(c); if(D>16||D<.2)continue; tmpB.copy(h.box).expandByScalar(k*tol*D); const p=ray.ray.intersectBox(tmpB,new THREE.Vector3()); if(!p)continue; const d=tmpB.containsPoint(o)?0:o.distanceTo(p); if(d<bd&&(!first()||d<first().distance+h.slack)){bd=d; best=h;}} if(best)return {id:best.id};}
+  /* lamps whose body is out of sight: the lit hall itself, and the terrace seen through its doors (not its floor, that one is for walking) */
+  const h=first(), P=h?.point, d=ray.ray.direction; if(has('hall')&&P&&HALL.containsPoint(P))return {id:'hall'};
+  if(has('terrace')&&o.x>-5.6&&d.x<-.05&&(!P||P.x<-5.85&&P.y>.35)){const t=(-5.7-o.x)/d.x, z=o.z+d.z*t, y=o.y+d.y*t; if(z>-1.55&&z<1.48&&y>.4&&y<2.16)return {id:'terrace'};}
+  return {id:null,hit:h};}
+function tap(x,y,px=touch?20:9){const a=aim(x,y,px); if(a.id)return flip(a.id,true); const h=a.hit; if(h&&h.point.y<.12&&h.distance<14){fly=null; walkTo={x:h.point.x,z:h.point.z,n:0}; need=true;}}
+/* hand cursor over anything that can be switched */
+let hoverAt=null,hoverT=0; const hover=t=>{if(!hoverAt||t-hoverT<70)return; hoverT=t; const id=aim(...hoverAt,9).id; hoverAt=null; canvas.classList.toggle('can',!!id);}; canvas.addEventListener('pointerleave',()=>{hoverAt=null; canvas.classList.remove('can');});
 const fit=()=>{renderer.setSize(innerWidth,innerHeight,false); lens();}; addEventListener('resize',fit);
 
 /* ---------- main loop: draws only when something changes */
-let last=performance.now(),clock=0,slow=0,idle=null; function frame(t){requestAnimationFrame(frame); const raw=(t-last)/1000, dt=FAST?1:Math.min(.05,raw); last=t; clock+=dt; U.time.value=clock;
+let last=performance.now(),clock=0,slow=0,idle=null; function frame(t){requestAnimationFrame(frame); const raw=(t-last)/1000, dt=FAST?1:Math.min(.05,raw); last=t; clock+=dt; U.time.value=clock; hover(t);
   if(fly){fly.t=Math.min(1,fly.t+dt/1.1); const e=fly.t*fly.t*(3-2*fly.t); cam.position.lerpVectors(fly.a,fly.b,e); yaw=fly.y0+fly.dy*e; pitch=fly.p0+fly.dp*e; if(fly.t===1)fly=null; need=true;}
   const v=(keys.ShiftLeft||keys.ShiftRight?3.2:1.7)*dt; let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy[1],s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy[0]; if(f||s){walkTo=null; step(f*v,s*v);}
   else if(walkTo){const dx=walkTo.x-cam.position.x,dz=walkTo.z-cam.position.z,d=Math.hypot(dx,dz); if(d<.12||walkTo.n>6)walkTo=null; else{const q=Math.min(d,2.2*dt)/d, fx=-Math.sin(yaw),fz=-Math.cos(yaw); const m=step((dx*fx+dz*fz)*q,(-dx*fz+dz*fx)*q); walkTo&&(walkTo.n=m<.2*d*q?walkTo.n+1:0);}}
   /* stopping close to a prepared viewpoint: glide onto it, the picture is sharpest there */
   if(f||s||walkTo)idle=0; else if(!fly&&idle!==null&&(idle+=dt)>.3){idle=null; const n=Object.keys(NODES).find(n=>{const q=NODES[n],c=cam.position; return Math.hypot(c.x-q[0],c.z-q[2])<.4&&Math.abs(c.y-q[1])<.4;}); if(n&&n!==nodeHere())fly={t:0,a:cam.position.clone(),b:new THREE.Vector3(...NODES[n]),y0:yaw,dy:0,p0:pitch,dp:0,node:n,soft:1};}
-  if(animate(dt))need=true; if(nodes(dt))need=true; if(now.fire>.02||now.tv>.02)need=true;
+  if(animate(FAST?1:Math.min(.2,raw)))need=true; if(nodes(dt))need=true; if(now.fire>.02||now.tv>.02)need=true;
   if(need){need=false; paint(); picture(); cam.rotation.set(pitch,yaw,0); cam.updateMatrixWorld(); renderer.render(scene,cam); if(raw>.034&&raw<.3)slow++; else slow=Math.max(0,slow-.5); if(slow>25&&ratio>1){ratio=Math.max(1,ratio-.35); renderer.setPixelRatio(ratio); fit(); slow=0;}}}
 await Promise.all(jobs).catch(fail); fit(); go(S.views[+(Q.get('view')||0)]||S.views[0],true); if(Q.has('blinds'))target.blinds=+Q.get('blinds');
 await setMood(moods.includes(Q.get('mood'))?Q.get('mood'):moods[0]); if(!shown)fail(Error('world')); if(Q.has('fire'))target.fire=1; if(Q.has('lights')){const on=Q.get('lights').split(','); for(const k in target.lights)target.lights[k]=+on.includes(k);} if(Q.has('ev'))target.expo=+Q.get('ev');
 for(const k of ['blinds','expo','tv','fire'])now[k]=target[k]; Object.assign(now.sky,target.sky); Object.assign(now.lights,target.lights); rkO.v=1; ui(); if(nodeHere()&&pan.nodes.has(nodeHere()))fade.v=.98;
-$('load').remove(); if(!Q.has('bare')){$('moods').hidden=false; $('stick').hidden=!touch; panel(Q.has('panel')||(!touch&&innerWidth>900));}
-window.app={pan,NODES,slots,UP,get atNode(){return atNode;},get fade(){return fade.v;},target,now,setMood,go,cam,S,renderer,ui,tap,step,TIER,paint,U,scene}; requestAnimationFrame(t=>{last=t; frame(t); requestAnimationFrame(()=>document.body.dataset.ready='1');});
+$('load').remove(); if(!Q.has('bare')){for(const id of ['moods','open','panel'])$(id).hidden=false; $('stick').hidden=!touch; panel(Q.has('panel')); if(!Q.has('fast'))setTimeout(()=>toast(touch?'Klepněte na světlo a zapnete ho či vypnete':'Klikněte na světlo a zapnete ho či vypnete',null,4200),900);}
+window.app={pan,NODES,slots,UP,get atNode(){return atNode;},get fade(){return fade.v;},target,now,setMood,go,cam,S,renderer,ui,tap,aim,HOT,step,TIER,paint,U,scene}; requestAnimationFrame(t=>{last=t; frame(t); requestAnimationFrame(()=>document.body.dataset.ready='1');});
