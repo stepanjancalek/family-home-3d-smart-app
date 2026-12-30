@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './lib/GLTFLoader.js';
 import {DRACOLoader} from './lib/DRACOLoader.js';
-import {Nodes,weights,need as needs,LUT} from './nodes.js?v=39';
+import {Nodes,weights,need as needs,LUT} from './nodes.js?v=40';
 const $=id=>document.getElementById(id), canvas=$('view'), Q=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||Q.has('touch');
 const fail=e=>{$('loadText')&&($('loadText').textContent='Některé soubory se nenačetly. Zkuste stránku obnovit.'); throw e;};
 const FAST=Q.has('fast');   // test switch: no fades
-const S=await fetch('assets/scene.json?v=39').then(r=>r.json()).catch(fail);
+const S=await fetch('assets/scene.json?v=40').then(r=>r.json()).catch(fail);
 let renderer; try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}catch(e){$('loadText').textContent='Tento prohlížeč neumí zobrazit 3D (WebGL 2).'; throw e;}
 const TIER=Q.get('q')||(touch||renderer.capabilities.maxTextureSize<8192||(navigator.deviceMemory||8)<8?'lo':'hi');
 let ratio=Math.min(devicePixelRatio||1,2); renderer.setPixelRatio(ratio); renderer.toneMapping=THREE.AgXToneMapping; renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -30,10 +30,10 @@ let mood=null, need=true;
 let done=0,total=3; const tick=()=>{done++; $('loadBar').style.width=100*done/total+'%'; $('loadText').textContent=`Načítám ${Math.round(100*done/total)} %`;};
 let run=0; const wait=[]; const slot=async f=>{if(run>=4)await new Promise(r=>wait.push(r)); run++; try{for(let k=0;;k++){try{return await f();}catch(e){if(k>=4)throw e; await new Promise(r=>setTimeout(r,250*(k+1)));}}}finally{run--; wait.shift()?.();}};
 const loader=new THREE.TextureLoader(), jobs=[];
-const tex=(u,o={})=>{const t=new THREE.Texture(); total++; if(o.grey)t.format=THREE.RedFormat; jobs.push(slot(()=>loader.loadAsync(`assets/${TIER}/${u}.webp?v=39`)).then(q=>{t.image=q.image; t.colorSpace=THREE.NoColorSpace; t.flipY=!!o.pano; t.anisotropy=o.aniso||1; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(o.pano)t.wrapS=THREE.RepeatWrapping; t.needsUpdate=true; tick();})); return t;};
+const tex=(u,o={})=>{const t=new THREE.Texture(); total++; if(o.grey)t.format=THREE.RedFormat; jobs.push(slot(()=>loader.loadAsync(`assets/${TIER}/${u}.webp?v=40`)).then(q=>{t.image=q.image; t.colorSpace=THREE.NoColorSpace; t.flipY=!!o.pano; t.anisotropy=o.aniso||1; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(o.pano)t.wrapS=THREE.RepeatWrapping; t.needsUpdate=true; tick();})); return t;};
 const get=u=>slot(()=>loader.loadAsync(u)), black=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1); black.needsUpdate=true;
 /* room panorama (reflections) and garden seen from the terrace / the garden window, one picture per mood, fetched when first needed */
-const WORLD=['room','gw','gs'], world={}; const worldTex=(w,m)=>world[w+m]??=get(`assets/${TIER}/${w}_${m}.webp?v=39`).then(t=>{t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(w==='room')t.wrapS=THREE.RepeatWrapping; return t;}).catch(e=>{delete world[w+m]; throw e;});
+const WORLD=['room','gw','gs'], world={}; const worldTex=(w,m)=>world[w+m]??=get(`assets/${TIER}/${w}_${m}.webp?v=40`).then(t=>{t.colorSpace=THREE.NoColorSpace; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; if(w==='room')t.wrapS=THREE.RepeatWrapping; return t;}).catch(e=>{delete world[w+m]; throw e;});
 
 /* ---------- shaders */
 const F=v=>(+v).toFixed(6), V3=a=>`vec3(${a.map(F).join(',')})`;
@@ -75,7 +75,7 @@ function lit(g,img){
 
 /* ---------- house */
 const draco=new DRACOLoader().setDecoderPath('./lib/draco/'), root=new THREE.Group(), emit={}; scene.add(root);
-const glb=await slot(()=>new GLTFLoader().setDRACOLoader(draco).loadAsync('assets/house.glb?v=39')).catch(fail); tick(); draco.dispose();
+const glb=await slot(()=>new GLTFLoader().setDRACOLoader(draco).loadAsync('assets/house.glb?v=40')).catch(fail); tick(); draco.dispose();
 for(const o of [...glb.scene.children]){const n=o.name;
   if(n.startsWith('EMIT_')){const id=n.slice(5); o.traverse(m=>{if(m.isMesh){m.material=new THREE.MeshBasicMaterial({color:0,side:THREE.DoubleSide}); m.userData.lamp=id; (emit[id]??=[]).push(m.material);}});}
   else if(S.groups.includes(n)){const m=lit(n); o.traverse(q=>{if(q.isMesh)q.material=m;});}

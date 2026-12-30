@@ -2,10 +2,10 @@
    Standing at a node the panorama is the picture; while walking the nearest panoramas are projected on the 3D model wherever they really saw the surface. */
 import * as THREE from 'three';
 export const LAMPS=['moon','spots','living','dining','cove','pillar','fire','floorl','kitchen','hall','terrace','tv'], N=40;
-export const EV={day:.85,golden:1.05,dusk:.75,night:.75};
+export const EV={day:.85,golden:1.05,dusk:.75,night:.92};
 // lamp power per mood when the switch is on (states.py presets)
-export const POWER={day:{},golden:{cove:.4,dining:.6},dusk:{living:2.2,dining:2.6,spots:.5,cove:.7,pillar:.8,floorl:.5,kitchen:.3,hall:.3,terrace:2.2},night:{living:2.4,dining:3,spots:.22,cove:.45,pillar:.9,floorl:.6,kitchen:.25,hall:.22,terrace:2.5}};
-const SKY={dusk:[1.3,1.4,1.7],night:[.2,.23,.34]}, MOON={dusk:.3,night:1.7}, ROOM=['living','dining','spots','cove','pillar','floorl','kitchen','hall'];
+export const POWER={day:{},golden:{cove:.4,dining:.6},dusk:{living:2.2,dining:2.6,spots:.5,cove:.7,pillar:.8,floorl:.5,kitchen:.3,hall:.3,terrace:4.5},night:{living:1.5,dining:1.8,spots:.10,cove:.26,pillar:.6,floorl:.4,kitchen:.15,hall:.13,terrace:3.5}};
+const SKY={dusk:[.95,1.25,1.95],night:[.19,.25,.42]}, MOON={dusk:.3,night:1.7}, ROOM=['living','dining','spots','cove','pillar','floorl','kitchen','hall'];
 /* one set of weights for panoramas and lightmaps. k: mood weights (sum 1), on: switches 0..1 */
 export function weights(k,on,tv,fire,ev=0){
   let e=ev; for(const m in EV)e+=EV[m]*(k[m]||0); const lamp={};
@@ -21,7 +21,7 @@ const COVER=B=>`float cover(vec3 d,float b){float t;vec3 q;${B.map(({quad:p,top}
 const FRAG=(flat,B)=>`precision highp float;precision highp sampler3D;${flat?'varying vec2 vE;':'varying vec3 vD;'}
 uniform sampler2D alb,day,golden,sky,tvc,csky,clamps,s0,s1,s2;uniform sampler3D lutA,lutB;uniform float lutK,expo,alpha,mDay,mGolden,mSky,wDay,wGolden,wTv,mTv,shut,mCs,mCl,wCl;uniform vec3 wCs,wSky,at;uniform vec3 wL[12];
 vec3 dec(vec3 c,float m){return pow(c,vec3(2.4))*m;}
-vec3 dim(vec3 c){return mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(.84,1.,1.3),.6);}   // twilight and moonlight: colours fade, as for the eye
+vec3 dim(vec3 c){return mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(.84,1.,1.3),.72);}   // twilight and moonlight: colours fade, as for the eye
 float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 vec2 rnd;   // smooths the 8-bit steps of the compressed pictures: where a random neighbour pair differs by less than about 1.5 steps, its mean is used; real detail stays
 vec3 soft(sampler2D t,vec2 e){vec3 v=textureLod(t,e,0.).rgb;vec2 o=rnd/vec2(textureSize(t,0));vec3 a=.5*(textureLod(t,e+o,0.).rgb+textureLod(t,e-o,0.).rgb);return mix(a,v,step(vec3(.0063),abs(a-v)));}
@@ -59,7 +59,7 @@ export class Nodes{
     this.mesh=new THREE.Mesh(new THREE.SphereGeometry(1,64,32),new THREE.MeshBasicMaterial()); this.mesh.frustumCulled=false; this.mesh.renderOrder=100; this.mesh.visible=false;
     this.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2)); this.quad.frustumCulled=false; this.quadScene=new THREE.Scene(); this.quadScene.add(this.quad); this.quadCam=new THREE.Camera();
     this.distAt={value:new THREE.Vector3()}; this.distMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,toneMapped:false,uniforms:{at:this.distAt},vertexShader:'varying vec3 vP;void main(){vec4 p=modelMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',fragmentShader:'varying vec3 vP;uniform vec3 at;void main(){gl_FragColor=vec4(distance(vP,at),0.,0.,1.);}'});}
-  async lut(m){return this.luts[m]??=fetch(`${this.base}lut_${m}.bin`).then(r=>{if(!r.ok)throw Error('lut '+m); return r.arrayBuffer();}).then(b=>{const s=new Uint8Array(b), d=new Uint8Array(N**3*4); for(let i=0;i<N**3;i++){d[i*4]=s[i*3];d[i*4+1]=s[i*3+1];d[i*4+2]=s[i*3+2];d[i*4+3]=255;} const t=new THREE.Data3DTexture(d,N,N,N); t.minFilter=t.magFilter=THREE.LinearFilter; t.unpackAlignment=1; t.needsUpdate=true; return t;});}
+  async lut(m){return this.luts[m]??=fetch(`${this.base}lut_${m}.bin?v=40`).then(r=>{if(!r.ok)throw Error('lut '+m); return r.arrayBuffer();}).then(b=>{const s=new Uint8Array(b), d=new Uint8Array(N**3*4); for(let i=0;i<N**3;i++){d[i*4]=s[i*3];d[i*4+1]=s[i*3+1];d[i*4+2]=s[i*3+2];d[i*4+3]=255;} const t=new THREE.Data3DTexture(d,N,N,N); t.minFilter=t.magFilter=THREE.LinearFilter; t.unpackAlignment=1; t.needsUpdate=true; return t;});}
   async table(a,b){[this.lutA.value,this.lutB.value]=await Promise.all([this.lut(a),this.lut(b)]); this.lutName=a+b;}
   async open(n){if(!this.meta[n])this.meta[n]=fetch(`${this.base}nodes/${n}.json`).then(r=>{if(!r.ok)throw Error('node '+n); return r.json();}).catch(e=>{delete this.meta[n]; throw e;}); const J=await this.meta[n]; let q=this.nodes.get(n); if(!q)this.nodes.set(n,q=new Node(this,n,J)); return q;}
   async load(n,keys){const q=await this.open(n); q.used=performance.now(); await q.want(keys); return q;}
