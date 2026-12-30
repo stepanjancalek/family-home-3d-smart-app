@@ -1,8 +1,9 @@
 <!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#15181a"><title>Obývací pokoj a jídelna – 3D prohlídka</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=40"><script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script></head><body data-tone="light">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=41"><script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script></head><body data-tone="light">
 <canvas id="view" tabindex="0" aria-label="3D pohled. Tažením se rozhlížíte, klávesami W A S D nebo šipkami chodíte"></canvas>
 <div id="load" role="status"><div><b>Obývací pokoj a jídelna</b><span id="loadText">Načítám…</span><i><u id="loadBar"></u></i></div></div>
 <div id="toast" class="glass" role="status" aria-live="polite"></div>
+<div id="tip" class="glass" aria-hidden="true"></div>
 <div id="stick" hidden aria-label="Chůze"><i></i></div>
 <aside id="panel" class="glass" hidden inert aria-label="Ovládání"><header id="grab"><h1>Ovládání</h1><button id="fold" type="button">Zavřít</button></header>
 <div id="body"><div id="rooms"></div>
@@ -10,5 +11,5 @@
 <section class="set"><h2>Jas</h2><label class="sl">Světla<input type="range" id="dim" min=".1" max="1.5" step=".05"><output></output></label><label class="sl">Obraz<input type="range" id="expo" min="-1.5" max="1.5" step=".05"><output></output></label></section>
 <section class="set go"><h2>Pohledy</h2><div id="views"></div></section>
 <p id="help"></p></div></aside>
-<div id="dock"><nav id="moods" class="glass" hidden aria-label="Scény"></nav><button id="open" class="glass" type="button" hidden aria-expanded="false" aria-controls="panel">Ovládání</button></div>
-<script type="module" src="app.js?v=40"></script><noscript>Prohlídka potřebuje JavaScript.</noscript></body></html>
+<div id="dock"><nav id="moods" class="glass" hidden aria-label="Scény"></nav><button id="shora" class="glass" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M4 4.5h16v15H4zM4 12h6.5M13.5 12H20M12 4.5V9M12 15v4.500"/><path class="down" d="M12 3.2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 21l2-6-1.500-2.500.800-3.500h3l1.200 2.700 2.500 1.300M12.800 13.500 14 16l.800 5M9.900 9.200 7.500 11v2.700"/></svg><span>Pohled shora</span></button><button id="open" class="glass" type="button" hidden aria-expanded="false" aria-controls="panel">Ovládání</button></div>
+<script type="module" src="app.js?v=41"></script><noscript>Prohlídka potřebuje JavaScript.</noscript></body></html>
